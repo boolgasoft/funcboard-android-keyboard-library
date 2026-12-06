@@ -114,7 +114,8 @@ Optional, through `FuncboardState`:
 - `settings`: height (a share of the screen), long press delay, vibration;
 - `setAvailableCharacters`: the keys your application cannot type are dimmed;
 - `setImeSwitch`: a long press on the space bar switches an input method;
-- `onVibrate`, a parameter of `Funcboard`: the keyboard says when and how long, you vibrate.
+- `onVibrate`, a parameter of `Funcboard`: the keyboard says when and how long, you vibrate;
+  `keyVibrationMs` lengthens a key's vibration, for phones that do not feel the short one.
 
 An application with classic views puts it in a `ComposeView`.
 

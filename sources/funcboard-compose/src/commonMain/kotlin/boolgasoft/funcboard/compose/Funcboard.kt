@@ -101,10 +101,13 @@ private const val REPEAT_FIRST_MS = 400L
 private const val REPEAT_NEXT_MS = 55L
 
 /**
- * One vibration per gesture: when a key is sent (short), or when a long press opens the
- * variants or locks Shift (long), nothing at the release.
+ * One vibration per gesture: when a key is sent ([Feel.KEY], the host's length), or when a
+ * long press opens the variants or locks Shift ([Feel.LONG_PRESS]), nothing at the release.
  */
-private const val KEY_VIBRATION_MS = 20
+private enum class Feel { KEY, LONG_PRESS }
+
+/** A key sent, unless the host says otherwise: short, felt on most phones, not on all. */
+const val DEFAULT_KEY_VIBRATION_MS = 20
 private const val LONG_PRESS_VIBRATION_MS = 50
 
 /**
@@ -155,6 +158,9 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param cornerRadius the corners of every key, the variants' included
  * @param onVibrate the host's vibration, given its length in ms; the keyboard only decides
  *                  when, and whether the user wants it
+ * @param keyVibrationMs the length of a key's vibration; some phones do not feel a short
+ *                       one (their motor has no time to start). A long press vibrates
+ *                       50 ms, or this length when it is longer.
  */
 @Composable
 fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
@@ -164,12 +170,17 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
               contentPadding: PaddingValues = PaddingValues(0.dp),
               keySpacing: Dp = 4.dp,
               cornerRadius: Dp = 4.dp,
-              onVibrate: (Int) -> Unit = {}) {
+              onVibrate: (Int) -> Unit = {},
+              keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS) {
     val lOnVibrate by rememberUpdatedState(onVibrate)
+    val lKeyMs by rememberUpdatedState(keyVibrationMs)
     val lVibrate = remember(state) {
-        { ms: Int ->
+        { feel: Feel ->
             if (state.settings.vibration) {
-                lOnVibrate(ms)
+                lOnVibrate(when (feel) {
+                    Feel.KEY -> lKeyMs
+                    Feel.LONG_PRESS -> maxOf(LONG_PRESS_VIBRATION_MS, lKeyMs)
+                })
             }
         }
     }
@@ -200,7 +211,7 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
 @Composable
 private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: PaddingValues,
                     spacing: Dp, measurer: TextMeasurer, icons: Map<String, VectorPainter>,
-                    vibrate: (Int) -> Unit) {
+                    vibrate: (Feel) -> Unit) {
     val lScreenHeight = screenSizePx().height
     val lWidths = remember(keyboard) { KeyWidths(keyboard, KeyWidths.DEFAULT_MIN_SIDE_WIDTH) }
 
@@ -371,7 +382,7 @@ private class KeyCellState {
 
 @Composable
 private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, measurer: TextMeasurer,
-                    icons: Map<String, VectorPainter>, vibrate: (Int) -> Unit) {
+                    icons: Map<String, VectorPainter>, vibrate: (Feel) -> Unit) {
     val lCell = remember(key) { KeyCellState() }
     val lStyle = LocalFuncboardLook.current
     val lAsFunction = drawnAsFunction(keyboard, key)
@@ -504,7 +515,7 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
  *                (function keys)
  */
 private fun Modifier.keyGestures(state: FuncboardState, key: KeyDef, cell: KeyCellState, flashes: Boolean,
-                                 vibrate: (Int) -> Unit): Modifier = pointerInput(key) {
+                                 vibrate: (Feel) -> Unit): Modifier = pointerInput(key) {
     coroutineScope {
         val lScope = this
         awaitEachGesture {
@@ -519,7 +530,7 @@ private fun Modifier.keyGestures(state: FuncboardState, key: KeyDef, cell: KeyCe
             if (key.repeat) {
                 // Sent at once, then again.
                 state.press(key)
-                vibrate(KEY_VIBRATION_MS)
+                vibrate(Feel.KEY)
                 lPending = lScope.launch {
                     delay(REPEAT_FIRST_MS)
                     while (true) {
@@ -535,7 +546,7 @@ private fun Modifier.keyGestures(state: FuncboardState, key: KeyDef, cell: KeyCe
                     delay(state.settings.longPressDelayMs.toLong())
                     lLongPressFired = longPress(state, key, cell)
                     if (lLongPressFired) {
-                        vibrate(LONG_PRESS_VIBRATION_MS)
+                        vibrate(Feel.LONG_PRESS)
                         if (flashes) {
                             // Not in lPending: the release cancels it, the flash must last.
                             cell.flash = true
@@ -576,7 +587,7 @@ private fun Modifier.keyGestures(state: FuncboardState, key: KeyDef, cell: KeyCe
                 state.engine.repeatEnd()
             } else if (!lLongPressFired) {
                 state.press(key)
-                vibrate(KEY_VIBRATION_MS)
+                vibrate(Feel.KEY)
             }
         }
     }
@@ -603,7 +614,7 @@ private fun longPress(state: FuncboardState, key: KeyDef, cell: KeyCellState): B
  */
 @Composable
 private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measurer: TextMeasurer,
-                          vibrate: (Int) -> Unit) {
+                          vibrate: (Feel) -> Unit) {
     val lDensity = LocalDensity.current
     val lStyle = LocalFuncboardLook.current
     val lScreenWidth = screenSizePx().width
@@ -671,7 +682,7 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
 /** One variant: a key inset by [padPx] in its cell, which is touchable as a whole. */
 @Composable
 private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant: KeyDef, measurer: TextMeasurer,
-                        widthPx: Int, heightPx: Int, padPx: Int, vibrate: (Int) -> Unit) {
+                        widthPx: Int, heightPx: Int, padPx: Int, vibrate: (Feel) -> Unit) {
     val lDensity = LocalDensity.current
     val lBoard = LocalFuncboardLook.current
     val lCase = request.variantsCase
@@ -694,7 +705,7 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
         .size(with(lDensity) { widthPx.toDp() }, with(lDensity) { heightPx.toDp() })
         .clickable(lInteraction, indication = null) {
             state.variants = null
-            vibrate(KEY_VIBRATION_MS)
+            vibrate(Feel.KEY)
             state.engine.emit(variant)
         }
         .padding(with(lDensity) { padPx.toDp() })
