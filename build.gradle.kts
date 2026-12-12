@@ -15,7 +15,7 @@ allprojects {
     // JitPack builds a tag with JITPACK=true and VERSION=<the tag>: the published modules take
     // the tag as their version, so that a trial tag (0.1.0-rc1) gives consistent artifacts --
     // Kotlin Multiplatform's .module files name their variants by this version.
-    version = System.getenv("VERSION")?.takeIf { System.getenv("JITPACK") == "true" } ?: "0.1.0"
+    version = System.getenv("VERSION")?.takeIf { System.getenv("JITPACK") == "true" } ?: "0.2.0"
 
     // What the published POMs say of every module: tools that list licenses (AboutLibraries,
     // for example) and Maven Central read them there.
