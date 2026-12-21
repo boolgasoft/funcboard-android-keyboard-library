@@ -72,7 +72,8 @@ dependencies {
 }
 ```
 
-`funcboard-compose` brings `funcboard`, the engine. Building it yourself: [`BUILD.md`](BUILD.md).
+`funcboard-compose` brings `funcboard`, the engine. It needs **Android 6.0** (API 23) or later.
+Building it yourself: [`BUILD.md`](BUILD.md).
 
 ## Modules
 
@@ -150,6 +151,11 @@ and `pressedContent`...).
 | `contentPadding` | | the space between the keyboard's edges and its keys (none by default) |
 | `keySpacing` | | the space between two keys and between two rows, in the popup too (4 dp) |
 | `cornerRadius` | | the corners of every key, the popup's included (4 dp) |
+| `keyTextScale` | | the size of the keys' text, against the one that follows their height (1: as is); for a setting of your own |
+
+**The keys' text follows their height**: 45% of it, 12 sp at least, and Android's font size
+counts. A taller keyboard (a tablet, a higher `settings.heightPercent`) has a larger text; the hints and
+the popup of variants follow.
 
 `hint` is the small sign in the corner of a key: top right on a letter (another character it
 gives), top left on a function key (Esc on Tab, the panel of a long press).
