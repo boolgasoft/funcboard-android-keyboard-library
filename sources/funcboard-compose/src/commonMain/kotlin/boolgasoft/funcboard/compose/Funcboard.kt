@@ -20,6 +20,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -82,7 +83,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val KEY_TEXT_SP = 20f
+/**
+ * The keys' text, as a share of a key's height: 20 sp on a phone at the default height, larger
+ * on a tablet, whose keys are taller. Never below MIN_KEY_TEXT_SP, on a very low keyboard.
+ */
+private const val KEY_TEXT_HEIGHT_RATIO = 0.45f
+private const val MIN_KEY_TEXT_SP = 12f
+
+/** Before the first layout: the size of a key's text at the default height on a phone. */
+private const val FIRST_KEY_TEXT_SP = 20f
 
 /** Text labels (Ctrl, Esc, F10) are reduced; a single glyph is not, and is bold. */
 private const val TEXT_LABEL_SCALE = 0.72f
@@ -161,6 +170,8 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param keyVibrationMs the length of a key's vibration; some phones do not feel a short
  *                       one (their motor has no time to start). A long press vibrates
  *                       50 ms, or this length when it is longer.
+ * @param keyTextScale the size of the keys' text, against the one that follows their height
+ *                     (1: as is); for a host's setting of the text size
  */
 @Composable
 fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
@@ -171,7 +182,8 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
               keySpacing: Dp = 4.dp,
               cornerRadius: Dp = 4.dp,
               onVibrate: (Int) -> Unit = {},
-              keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS) {
+              keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS,
+              keyTextScale: Float = 1f) {
     val lOnVibrate by rememberUpdatedState(onVibrate)
     val lKeyMs by rememberUpdatedState(keyVibrationMs)
     val lVibrate = remember(state) {
@@ -197,7 +209,7 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
             val lKeyboard = state.keyboard
             if (lKeyboard != null) {
                 key(lKeyboard) {
-                    KeyGrid(state, lKeyboard, contentPadding, keySpacing, lMeasurer, lIcons, lVibrate)
+                    KeyGrid(state, lKeyboard, contentPadding, keySpacing, keyTextScale, lMeasurer, lIcons, lVibrate)
                 }
             }
             val lVariants = state.variants
@@ -210,15 +222,18 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
 
 @Composable
 private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: PaddingValues,
-                    spacing: Dp, measurer: TextMeasurer, icons: Map<String, VectorPainter>,
+                    spacing: Dp, textScale: Float, measurer: TextMeasurer, icons: Map<String, VectorPainter>,
                     vibrate: (Feel) -> Unit) {
     val lScreenHeight = screenSizePx().height
     val lWidths = remember(keyboard) { KeyWidths(keyboard, KeyWidths.DEFAULT_MIN_SIDE_WIDTH) }
+    // Set by the layout, from the rows' height (the same for every key: one row a pixel taller
+    // than another must not change its text); read by each key when it draws.
+    val lKeyText = remember { KeyText() }
 
     Layout(content = {
         for (lRow in keyboard.rows) {
             for (lKey in lRow) {
-                KeyCell(state, keyboard, lKey, measurer, icons, vibrate)
+                KeyCell(state, keyboard, lKey, lKeyText, measurer, icons, vibrate)
             }
         }
     }) { measurables, constraints ->
@@ -243,6 +258,10 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
         // reach the edges, and the columns stay aligned from one row to the next.
         val lUnit = (lAvailable + lGap) / lWidths.gridWidth()
         val lRowPitch = if (lRowCount == 0) 0f else (lHeight + lGap) / lRowCount
+        if (lRowCount > 0) {
+            // the system's font size counts too, as it did on the sp of a fixed size
+            lKeyText.px = max(MIN_KEY_TEXT_SP.sp.toPx(), (lRowPitch - lGap) * KEY_TEXT_HEIGHT_RATIO * fontScale) * textScale
+        }
 
         var lNext = 0
         val lPlaced = ArrayList<Pair<androidx.compose.ui.layout.Placeable, IntOffset>>(measurables.size)
@@ -371,6 +390,11 @@ private fun isSingleGlyph(label: String?): Boolean {
     return label.length == 1 || (label.length == 2 && label[0].isHighSurrogate() && label[1].isLowSurrogate())
 }
 
+/** The size of the keys' text, in px, which follows their height. */
+private class KeyText {
+    var px by mutableFloatStateOf(0f)
+}
+
 /** Where a key is, and the size of its label, for the variants popup. */
 private class KeyCellState {
     var pressed by mutableStateOf(false)
@@ -381,7 +405,7 @@ private class KeyCellState {
 }
 
 @Composable
-private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, measurer: TextMeasurer,
+private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, text: KeyText, measurer: TextMeasurer,
                     icons: Map<String, VectorPainter>, vibrate: (Feel) -> Unit) {
     val lCell = remember(key) { KeyCellState() }
     val lStyle = LocalFuncboardLook.current
@@ -393,7 +417,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, m
         .keyGestures(state, key, lCell, lAsFunction, vibrate)
         .drawWithCache {
             val lLook = lookOf(state, keyboard, key, lStyle)
-            val lKeyboardPx = KEY_TEXT_SP.sp.toPx()
+            val lKeyboardPx = if (text.px > 0f) text.px else FIRST_KEY_TEXT_SP.sp.toPx()
             val lHintPx = lKeyboardPx * HINT_SCALE
             val lCorner = CornerRadius(lStyle.cornerRadius.toPx())
 
