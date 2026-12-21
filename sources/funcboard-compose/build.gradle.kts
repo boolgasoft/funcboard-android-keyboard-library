@@ -17,7 +17,7 @@ kotlin {
     android {
         namespace = "boolgasoft.funcboard.compose"
         compileSdk = 37
-        minSdk = 24
+        minSdk = 23
         // the layouts and the symbols panels are Compose resources (composeResources), packaged
         // through Android's resource processing, off by default with this plugin
         androidResources {
