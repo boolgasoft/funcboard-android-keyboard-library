@@ -68,7 +68,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts of your Android app
 dependencies {
-    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.2.0")
+    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.3.0")
 }
 ```
 
