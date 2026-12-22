@@ -9,6 +9,16 @@ Esc, F1 to F12, the arrows, shortcuts such as Ctrl + C -- in the scripts of the 
 system keyboard (IME).
 
 <p align="center">
+  <img src="docs/images/keyboard-aurora.png" width="540" alt="The keyboard in the Aurora look: glowing outlines from cyan to violet, the popup of variants open">
+</p>
+
+**Skinnable**: colours of the keys and of their states, outlines whose colour runs across the
+keyboard, a glow, the corners, the spacing, the font (see [Look](#look)). Above, the demo's
+*Aurora* look. In daily use as the keyboard of
+[DRISS](https://github.com/boolgasoft/driss-remote-control-keyboard-mouse), your Android phone
+as the keyboard and mouse of your computer.
+
+<p align="center">
   <img src="docs/images/keyboard-hindi.png" width="270" alt="The Hindi layout">
   <img src="docs/images/keyboard-russian-variants.png" width="270" alt="The Russian layout, with the variants of a long press">
   <img src="docs/images/keyboard-special-panel.png" width="270" alt="The special panel: Esc, Tab, Insert, Delete, arrows, F1 to F12">
@@ -20,7 +30,8 @@ system keyboard (IME).
 - **long press** for variants, **repeat** on held keys, **capitals** in the language of the
   layout, not of the phone;
 - **dimmed keys** when your application says what it can type (optional);
-- **your colours**: keys, states and popup;
+- **your look**: colours of keys, states and popup; outlines whose colour can run across the
+  keyboard (a gradient from one edge to the other), with a glow; your font;
 - written in **Compose Multiplatform**, its engine in pure **Kotlin Multiplatform**; Android
   only for now.
 
@@ -122,8 +133,8 @@ An application with classic views puts it in a `ComposeView`.
 
 ### Look
 
-`Funcboard` takes a style for each kind of key, one for the popup of variants, and three
-dimensions. Without them, `FuncboardDefaults`: light keys, violet when pressed or armed, orange
+`Funcboard` takes a style for each kind of key, one for the popup of variants, three
+dimensions and a font. Without them, `FuncboardDefaults`: light keys, violet when pressed or armed, orange
 when locked or long pressed. To change some of them:
 
 ```kotlin
@@ -146,12 +157,16 @@ and `pressedContent`...).
 | | `armed` | a modifier armed for the next key only, the second page of a panel |
 | | `locked` | a modifier held until pressed again (Caps Lock) |
 | | `longPressed` | a key whose long press did something (Ctrl sent alone, Esc from Tab, another panel...), while the finger stays on it; `locked` when not given |
+| | `outline` | a line around the keys of that kind (a `KeyOutline`); none by default |
 | `popup` | `background`, `key`, `pressed` | the popup of variants: a small keyboard, one key per variant, spaced and rounded as the keys |
 | | `border` | a line around the popup (a `BorderStroke`); none by default |
+| | `glow` | a halo around the border; none by default |
+| | `keyOutline` | a line around each variant (a `KeyOutline`), its brush laid over the popup; none by default |
 | `contentPadding` | | the space between the keyboard's edges and its keys (none by default) |
 | `keySpacing` | | the space between two keys and between two rows, in the popup too (4 dp) |
 | `cornerRadius` | | the corners of every key, the popup's included (4 dp) |
 | `keyTextScale` | | the size of the keys' text, against the one that follows their height (1: as is); for a setting of your own |
+| `fontFamily` | | the font of the keys, their hints and the variants; the system's by default |
 
 **The keys' text follows their height**: 45% of it, 12 sp at least, and Android's font size
 counts. A taller keyboard (a tablet, a higher `settings.heightPercent`) has a larger text; the hints and
@@ -159,6 +174,26 @@ the popup of variants follow.
 
 `hint` is the small sign in the corner of a key: top right on a letter (another character it
 gives), top left on a function key (Esc on Tab, the panel of a long press).
+
+**Outlines.** A `KeyOutline` has a `width`, a `glow` (a halo around the line, as wide on each
+side; keep it within half of `keySpacing`) and a `brush`, a `KeyboardBrush`: given where a key
+is, the paint it is drawn with. `KeyboardBrush.solid(color)` is the same colour on every key;
+`KeyboardBrush.horizontal(colors)` spreads a gradient from the keyboard's left edge to its right
+edge, each key taking the part under it. Your own `KeyboardBrush` gets each key's bounds and the
+keyboard's size:
+
+```kotlin
+val lOutline = KeyOutline(width = 1.5.dp, glow = 2.dp,
+    brush = KeyboardBrush.horizontal(listOf(Color(0xFF3FDDF0), Color(0xFFC46CF2))))
+Funcboard(keyboard,
+    letters = FuncboardDefaults.letters().copy(outline = lOutline),
+    functions = FuncboardDefaults.functions().copy(outline = lOutline),
+    popup = FuncboardDefaults.popup().copy(keyOutline = lOutline),
+    keySpacing = 7.dp, cornerRadius = 8.dp)
+```
+
+The demo's *Aurora look* (`samples/funcboard-demo`) is a whole example: the picture at the top
+of this page.
 
 The space between and around the keys is the background you give the keyboard (its `Modifier`,
 or the view around it). The keyboard offers no choice of look to the person using your

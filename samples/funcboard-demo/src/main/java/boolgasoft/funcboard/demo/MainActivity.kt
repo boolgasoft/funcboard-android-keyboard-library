@@ -3,6 +3,7 @@ package boolgasoft.funcboard.demo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +44,11 @@ import boolgasoft.funcboard.KeyboardLoader
 import boolgasoft.funcboard.LayoutCatalog
 import boolgasoft.funcboard.OnKeyboardListener
 import boolgasoft.funcboard.compose.Funcboard
+import boolgasoft.funcboard.compose.FuncboardDefaults
 import boolgasoft.funcboard.compose.FuncboardLayouts
 import boolgasoft.funcboard.compose.FuncboardState
+import boolgasoft.funcboard.compose.KeyOutline
+import boolgasoft.funcboard.compose.KeyboardBrush
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -59,6 +63,31 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * The Aurora look, the one of the README's picture: night blue keys ringed by a line that runs
+ * from cyan on the keyboard's left to violet on its right, with a glow; cyan when pressed, violet
+ * when armed, pink when locked.
+ */
+private object Aurora {
+    val night = Color(0xFF0A0F24)
+    private val panel = Color(0xFF131A33)
+    private val text = Color(0xFFE8EDFF)
+    private val hint = Color(0xFF8A97C8)
+    private val cyan = Color(0xFF3FDDF0)
+    private val violet = Color(0xFFC46CF2)
+    private val pink = Color(0xFFFF5EA8)
+    private val outline = KeyOutline(width = 1.5.dp, glow = 2.dp,
+        brush = KeyboardBrush.horizontal(listOf(cyan, Color(0xFF7C8CF5), violet)))
+
+    val letters = FuncboardDefaults.letters().copy(background = panel, content = text, pressed = cyan,
+        pressedContent = night, hint = hint, outline = outline)
+    val functions = FuncboardDefaults.functions().copy(background = Color(0xFF182142), content = text,
+        pressed = cyan, pressedContent = night, hint = hint, armed = violet, armedContent = night,
+        locked = pink, lockedContent = night, longPressed = pink, longPressedContent = night, outline = outline)
+    val popup = FuncboardDefaults.popup().copy(background = night, key = panel, keyContent = text, pressed = cyan,
+        pressedContent = night, border = BorderStroke(2.dp, violet), glow = 2.dp, keyOutline = outline)
 }
 
 /** The panels of a layout: its letters, its symbols if it has some, the special keys. */
@@ -88,6 +117,7 @@ private fun DemoScreen() {
     var lPanels by remember { mutableStateOf<Panels?>(null) }
     var lMac by remember { mutableStateOf(false) }
     var lImeSwitch by remember { mutableStateOf(false) }
+    var lAurora by remember { mutableStateOf(false) }
     // There is no input method behind this demo: the long press only changes the sign.
     var lImeNative by remember { mutableStateOf(false) }
 
@@ -157,8 +187,15 @@ private fun DemoScreen() {
         LayoutChoice(lCatalog, lLayoutId) { lLayoutId = it }
         Option("Mac keyboard", lMac) { lMac = it }
         Option("Input method switch", lImeSwitch) { lImeSwitch = it }
-        Funcboard(lKeyboard, Modifier.fillMaxWidth().background(Color(0xFF61677A)),
-            contentPadding = PaddingValues(4.dp))
+        Option("Aurora look", lAurora) { lAurora = it }
+        if (lAurora) {
+            Funcboard(lKeyboard, Modifier.fillMaxWidth().background(Aurora.night),
+                letters = Aurora.letters, functions = Aurora.functions, popup = Aurora.popup,
+                contentPadding = PaddingValues(4.dp), keySpacing = 7.dp, cornerRadius = 8.dp)
+        } else {
+            Funcboard(lKeyboard, Modifier.fillMaxWidth().background(Color(0xFF61677A)),
+                contentPadding = PaddingValues(4.dp))
+        }
     }
 }
 

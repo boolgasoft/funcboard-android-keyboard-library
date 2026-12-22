@@ -29,14 +29,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.VectorPainter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
@@ -134,6 +139,10 @@ private val POPUP_SHADOW = 6.dp
 /** At most 8 columns of variants, as the upstream layouts. */
 private const val MAX_VARIANT_COLUMNS = 8
 
+/** A key's halo: lines ever wider and fainter around its outline. */
+private const val GLOW_STEPS = 4
+private const val GLOW_ALPHA = 0.18f
+
 /** What [Funcboard] was given to draw the keys and the popup of variants. */
 @Immutable
 private class FuncboardLook(
@@ -142,10 +151,11 @@ private class FuncboardLook(
     val popup: PopupStyle,
     val keySpacing: Dp,
     val cornerRadius: Dp,
+    val fontFamily: FontFamily?,
 )
 
 private val LocalFuncboardLook = staticCompositionLocalOf {
-    FuncboardLook(FuncboardDefaults.letters(), FuncboardDefaults.functions(), FuncboardDefaults.popup(), 4.dp, 4.dp)
+    FuncboardLook(FuncboardDefaults.letters(), FuncboardDefaults.functions(), FuncboardDefaults.popup(), 4.dp, 4.dp, null)
 }
 
 /**
@@ -172,6 +182,7 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  *                       50 ms, or this length when it is longer.
  * @param keyTextScale the size of the keys' text, against the one that follows their height
  *                     (1: as is); for a host's setting of the text size
+ * @param fontFamily the font of the keys, their hints and the variants; the system's when null
  */
 @Composable
 fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
@@ -183,7 +194,8 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
               cornerRadius: Dp = 4.dp,
               onVibrate: (Int) -> Unit = {},
               keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS,
-              keyTextScale: Float = 1f) {
+              keyTextScale: Float = 1f,
+              fontFamily: FontFamily? = null) {
     val lOnVibrate by rememberUpdatedState(onVibrate)
     val lKeyMs by rememberUpdatedState(keyVibrationMs)
     val lVibrate = remember(state) {
@@ -200,8 +212,8 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
     val lIcons = FUNCBOARD_ICONS.mapValues { rememberVectorPainter(it.value) }
 
     // Left to right in every language of the interface, the keys in the order of the file.
-    val lLook = remember(letters, functions, popup, keySpacing, cornerRadius) {
-        FuncboardLook(letters, functions, popup, keySpacing, cornerRadius)
+    val lLook = remember(letters, functions, popup, keySpacing, cornerRadius, fontFamily) {
+        FuncboardLook(letters, functions, popup, keySpacing, cornerRadius, fontFamily)
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalFuncboardLook provides lLook) {
@@ -262,6 +274,8 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
             // the system's font size counts too, as it did on the sp of a fixed size
             lKeyText.px = max(MIN_KEY_TEXT_SP.sp.toPx(), (lRowPitch - lGap) * KEY_TEXT_HEIGHT_RATIO * fontScale) * textScale
         }
+        // What a gradient laid over the keyboard spans: the keyboard with its padding.
+        lKeyText.keyboard = Size((lPadLeft + lAvailable + lPadRight).toFloat(), (lPadTop + lHeight + lPadBottom).toFloat())
 
         var lNext = 0
         val lPlaced = ArrayList<Pair<androidx.compose.ui.layout.Placeable, IntOffset>>(measurables.size)
@@ -390,9 +404,10 @@ private fun isSingleGlyph(label: String?): Boolean {
     return label.length == 1 || (label.length == 2 && label[0].isHighSurrogate() && label[1].isLowSurrogate())
 }
 
-/** The size of the keys' text, in px, which follows their height. */
+/** The size of the keys' text, in px, which follows their height; and the keyboard's size. */
 private class KeyText {
     var px by mutableFloatStateOf(0f)
+    var keyboard by mutableStateOf(Size.Zero)
 }
 
 /** Where a key is, and the size of its label, for the variants popup. */
@@ -401,6 +416,8 @@ private class KeyCellState {
     /** A function key whose long press did something: drawn in its long press colour. */
     var flash by mutableStateOf(false)
     var coordinates: LayoutCoordinates? = null
+    /** Where the key is in the keyboard: what its part of a keyboard-wide brush depends on. */
+    var position by mutableStateOf(Offset.Zero)
     var labelPx = 0f
 }
 
@@ -412,7 +429,10 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
     val lAsFunction = drawnAsFunction(keyboard, key)
 
     Box(Modifier
-        .onPlaced { lCell.coordinates = it }
+        .onPlaced {
+            lCell.coordinates = it
+            lCell.position = it.positionInParent()
+        }
         .semantics { key.displayLabel()?.let { contentDescription = it } }
         .keyGestures(state, key, lCell, lAsFunction, vibrate)
         .drawWithCache {
@@ -431,17 +451,24 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                 lCell.labelPx = lPx
                 lLabel = measure(measurer, lLook.text, TextStyle(fontSize = lPx.toSp(),
                     fontWeight = if (lGlyph) FontWeight.Bold else FontWeight.Normal,
+                    fontFamily = lStyle.fontFamily,
                     textDecoration = if (lLook.underlined) TextDecoration.Underline else null))
             }
-            val lHints = hintsOf(lLook, key, state.labelLanguage, measurer, lHintPx, size)
+            // Read here, so that the cache follows a key moved or a keyboard resized.
+            val lOutline = if (lAsFunction) lStyle.functions.outline else lStyle.letters.outline
+            val lOutlineBrush = lOutline?.brush?.brushFor(Rect(lCell.position, size), text.keyboard)
+            val lOutlinePx = lOutline?.width?.toPx() ?: 0f
+            val lGlowPx = lOutline?.glow?.toPx() ?: 0f
+            // The hints move in by the outline's width: on it, they would be cut.
+            val lHints = hintsOf(lLook, key, state.labelLanguage, measurer, lHintPx, lStyle.fontFamily, size, lOutlinePx)
 
             onDrawBehind {
                 val lAlpha = if (lLook.dimmed) DIMMED_ALPHA else 1f
                 val lForeground = if (lCell.flash) lStyle.functions.longPressedContent
                 else if (lCell.pressed) lLook.pressedForeground else lLook.foreground
-                drawRoundRect(if (lCell.flash) lStyle.functions.longPressed
+                drawKey(if (lCell.flash) lStyle.functions.longPressed
                     else if (lCell.pressed) lLook.pressedBackground else lLook.background,
-                    cornerRadius = lCorner)
+                    lCorner, lOutlineBrush, lOutlinePx, lGlowPx)
                 if (lLabel != null) {
                     // On whole pixels: the glyphs of two keys sit alike in their keys.
                     drawText(lLabel, color = lForeground, alpha = lAlpha, topLeft = Offset(
@@ -484,19 +511,20 @@ private class PlacedHint(val layout: TextLayoutResult, val topLeft: Offset)
 
 /** The small signs in the corners of a key. */
 private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef, language: String?,
-                                                     measurer: TextMeasurer, hintPx: Float, size: Size): List<PlacedHint> {
+                                                     measurer: TextMeasurer, hintPx: Float, font: FontFamily?,
+                                                     size: Size, inset: Float): List<PlacedHint> {
     val lResult = ArrayList<PlacedHint>(2)
-    val lStyle = TextStyle(fontSize = hintPx.toSp())
+    val lStyle = TextStyle(fontSize = hintPx.toSp(), fontFamily = font)
 
     // Top left: the long press of a special key (change panel, switch the input method); the
     // top right is for the long press of a character key.
     val lCorner = look.shown.nav ?: look.cornerSign
     if (lCorner != null) {
         val lLayout = measure(measurer, lCorner, lStyle)
-        lResult.add(PlacedHint(lLayout, Offset(hintPx * 0.25f, hintPx - lLayout.firstBaseline)))
+        lResult.add(PlacedHint(lLayout, Offset(inset + hintPx * 0.25f, inset + hintPx - lLayout.firstBaseline)))
     }
 
-    val lRight = size.width - hintPx * 0.25f
+    val lRight = size.width - inset - hintPx * 0.25f
     val lShownHint = look.hint
     if (lShownHint == null) {
         // A key with variants and no hint (scripts whose upstream defines none: Hindi,
@@ -504,7 +532,7 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
         if (look.shown.hasMore()) {
             val lLayout = measure(measurer, POPUP_HINT, lStyle)
             lResult.add(PlacedHint(lLayout, Offset(lRight - lLayout.size.width,
-                size.height - hintPx * 0.35f - lLayout.firstBaseline)))
+                size.height - inset - hintPx * 0.35f - lLayout.firstBaseline)))
         }
         return lResult
     }
@@ -522,11 +550,11 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
     val lMaxWidth = size.width * 0.5f
     if (lLayout.size.width > lMaxWidth) {
         lPx = hintPx * lMaxWidth / lLayout.size.width
-        lLayout = measure(measurer, lText, TextStyle(fontSize = lPx.toSp()))
+        lLayout = measure(measurer, lText, TextStyle(fontSize = lPx.toSp(), fontFamily = font))
     }
     lResult.add(PlacedHint(lLayout, Offset(
-        if (key.isSpecial) hintPx * 0.25f else lRight - lLayout.size.width,
-        lPx - lLayout.firstBaseline)))
+        if (key.isSpecial) inset + hintPx * 0.25f else lRight - lLayout.size.width,
+        inset + lPx - lLayout.firstBaseline)))
     return lResult
 }
 
@@ -657,6 +685,8 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
     // Past one line, the popup wraps: the 16 variants of the "." key would leave the screen.
     val lColumns = max(1, min(MAX_VARIANT_COLUMNS, min(lCount, (lScreenWidth - (lPad + lBorderPx) * 2) / lKeyWidth)))
     val lRowCount = (lCount + lColumns - 1) / lColumns
+    val lPopupSize = Size((lColumns * lKeyWidth + (lPad + lBorderPx) * 2).toFloat(),
+        (lRowCount * lKeyHeight + (lPad + lBorderPx) * 2).toFloat())
 
     val lPosition = remember(request) {
         object : PopupPositionProvider {
@@ -680,8 +710,14 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr,
             LocalFuncboardLook provides lStyle) {
             val lShape = RoundedCornerShape(lStyle.cornerRadius)
+            val lGlowPx = with(lDensity) { lStyle.popup.glow.toPx() }
+            val lCorner = with(lDensity) { CornerRadius(lStyle.cornerRadius.toPx()) }
             Box(Modifier.padding(POPUP_SHADOW)) {
                 Column(Modifier
+                    // the halo, before the shadow, which cuts what is drawn after it
+                    .then(if (lBorder != null && lGlowPx > 0f) Modifier.drawBehind {
+                        drawGlow(lBorder.brush, lCorner, lBorderPx.toFloat(), lGlowPx)
+                    } else Modifier)
                     .shadow(POPUP_SHADOW, lShape)
                     .background(lStyle.popup.background, lShape)
                     .then(if (lBorder != null) Modifier.border(lBorder, lShape) else Modifier)
@@ -692,8 +728,13 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
                         Row {
                             val lLast = min((lRow + 1) * lColumns, lCount)
                             for (lIdx in lRow * lColumns until lLast) {
+                                // where the variant's key is in the popup: its part of a brush
+                                // laid over the popup
+                                val lKey = Rect(Offset((lPad + lBorderPx + (lIdx - lRow * lColumns) * lKeyWidth + lPad).toFloat(),
+                                    (lPad + lBorderPx + (lRowCount - 1 - lRow) * lKeyHeight + lPad).toFloat()),
+                                    Size((lKeyWidth - lPad * 2).toFloat(), (lKeyHeight - lPad * 2).toFloat()))
                                 VariantCell(state, request, request.keys[lIdx], measurer, lKeyWidth,
-                                    lKeyHeight, lPad, vibrate)
+                                    lKeyHeight, lPad, lKey, lPopupSize, vibrate)
                             }
                         }
                     }
@@ -703,10 +744,38 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
     }
 }
 
+/**
+ * A key's shape: its halo first, lines ever wider and fainter centred on its edge (the key
+ * covers their inner half); the key; then its outline, inside its edge.
+ */
+private fun DrawScope.drawKey(fill: Color, corner: CornerRadius, outline: Brush?, outlinePx: Float, glowPx: Float) {
+    if (outline != null && glowPx > 0f) {
+        drawGlow(outline, corner, outlinePx, glowPx)
+    }
+    drawRoundRect(fill, cornerRadius = corner)
+    if (outline != null && outlinePx > 0f) {
+        // a stroke is centred on its path
+        val lHalf = outlinePx / 2f
+        translate(lHalf, lHalf) {
+            drawRoundRect(outline, size = Size(size.width - outlinePx, size.height - outlinePx),
+                cornerRadius = CornerRadius(max(0f, corner.x - lHalf)), style = Stroke(outlinePx))
+        }
+    }
+}
+
+/** A halo along the edge of what is drawn: lines ever wider and fainter, centred on it. */
+private fun DrawScope.drawGlow(brush: Brush, corner: CornerRadius, linePx: Float, glowPx: Float) {
+    for (lStep in GLOW_STEPS downTo 1) {
+        drawRoundRect(brush, cornerRadius = corner, alpha = GLOW_ALPHA,
+            style = Stroke(linePx + glowPx * 2f * lStep / GLOW_STEPS))
+    }
+}
+
 /** One variant: a key inset by [padPx] in its cell, which is touchable as a whole. */
 @Composable
 private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant: KeyDef, measurer: TextMeasurer,
-                        widthPx: Int, heightPx: Int, padPx: Int, vibrate: (Feel) -> Unit) {
+                        widthPx: Int, heightPx: Int, padPx: Int, keyRect: Rect, popupSize: Size,
+                        vibrate: (Feel) -> Unit) {
     val lDensity = LocalDensity.current
     val lBoard = LocalFuncboardLook.current
     val lCase = request.variantsCase
@@ -715,7 +784,7 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
     val lAvailable = state.engine.isAvailable(if (lCase != null) variant.toUpperCase(lCase) else variant, false)
 
     // One line: a word (Echap) wider than the key is shrunk instead of wrapping.
-    val lStyle = with(lDensity) { TextStyle(fontSize = request.textPx.toSp()) }
+    val lStyle = with(lDensity) { TextStyle(fontSize = request.textPx.toSp(), fontFamily = lBoard.fontFamily) }
     val lTextWidth = remember(lText, lStyle) { measure(measurer, lText, lStyle).size.width }
     val lRoom = (widthPx - padPx * 2) * 0.9f
     val lPx = if (lTextWidth > lRoom) request.textPx * lRoom / lTextWidth else request.textPx
@@ -733,10 +802,20 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
             state.engine.emit(variant)
         }
         .padding(with(lDensity) { padPx.toDp() })
-        .background(if (lPressed) lBoard.popup.pressed else lBoard.popup.key, RoundedCornerShape(lBoard.cornerRadius)),
+        .drawWithCache {
+            val lOutline = lBoard.popup.keyOutline
+            val lBrush = lOutline?.brush?.brushFor(keyRect, popupSize)
+            val lOutlinePx = lOutline?.width?.toPx() ?: 0f
+            val lGlowPx = lOutline?.glow?.toPx() ?: 0f
+            val lCorner = CornerRadius(lBoard.cornerRadius.toPx())
+            onDrawBehind {
+                drawKey(if (lPressed) lBoard.popup.pressed else lBoard.popup.key, lCorner, lBrush, lOutlinePx, lGlowPx)
+            }
+        },
         contentAlignment = Alignment.Center) {
         BasicText(lText, modifier = Modifier.alpha(if (lAvailable) 1f else DIMMED_ALPHA), style = with(lDensity) {
-            TextStyle(fontSize = lPx.toSp(), color = if (lPressed) lBoard.popup.pressedContent else lBoard.popup.keyContent)
+            TextStyle(fontSize = lPx.toSp(), fontFamily = lBoard.fontFamily,
+                color = if (lPressed) lBoard.popup.pressedContent else lBoard.popup.keyContent)
         }, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
 }
