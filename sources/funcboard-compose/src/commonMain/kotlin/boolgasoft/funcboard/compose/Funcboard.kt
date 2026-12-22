@@ -171,7 +171,8 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param letters the keys that type a character
  * @param functions the keys that do something, and every key of a panel
  * @param popup the popup of variants opened by a long press
- * @param contentPadding the space between the keyboard's edges and its keys; none by default
+ * @param contentPadding the space between the keyboard's edges and its keys; none by default.
+ *   The keys' halo ([KeyOutline.glow]) is given room of its own, on top of it
  * @param keySpacing the space between two keys, and between two rows; the same in the popup
  *                   of variants
  * @param cornerRadius the corners of every key, the variants' included
@@ -241,6 +242,9 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
     // Set by the layout, from the rows' height (the same for every key: one row a pixel taller
     // than another must not change its text); read by each key when it draws.
     val lKeyText = remember { KeyText() }
+    // The halo of the keys along the edges reaches outside them: room for it, else it is cut.
+    val lLook = LocalFuncboardLook.current
+    val lGlow = maxOf(lLook.letters.outline?.glow ?: 0.dp, lLook.functions.outline?.glow ?: 0.dp)
 
     Layout(content = {
         for (lRow in keyboard.rows) {
@@ -259,10 +263,10 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
         val lGap = spacing.toPx()
         // The padding inside the layout, not around it: the popup of variants is placed from
         // the keys' positions in it.
-        val lPadLeft = padding.calculateLeftPadding(LayoutDirection.Ltr).roundToPx()
-        val lPadTop = padding.calculateTopPadding().roundToPx()
-        val lPadRight = padding.calculateRightPadding(LayoutDirection.Ltr).roundToPx()
-        val lPadBottom = padding.calculateBottomPadding().roundToPx()
+        val lPadLeft = (padding.calculateLeftPadding(LayoutDirection.Ltr) + lGlow).roundToPx()
+        val lPadTop = (padding.calculateTopPadding() + lGlow).roundToPx()
+        val lPadRight = (padding.calculateRightPadding(LayoutDirection.Ltr) + lGlow).roundToPx()
+        val lPadBottom = (padding.calculateBottomPadding() + lGlow).roundToPx()
         val lAvailable = max(0, constraints.maxWidth - lPadLeft - lPadRight)
         val lHeight = (lRowCount * lRowHeightDp * density).roundToInt()
         // Each key owns a cell made of its own width and one gap after it. The grid is one gap

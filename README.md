@@ -176,8 +176,9 @@ the popup of variants follow.
 gives), top left on a function key (Esc on Tab, the panel of a long press).
 
 **Outlines.** A `KeyOutline` has a `width`, a `glow` (a halo around the line, as wide on each
-side; keep it within half of `keySpacing`) and a `brush`, a `KeyboardBrush`: given where a key
-is, the paint it is drawn with. `KeyboardBrush.solid(color)` is the same colour on every key;
+side; keep it within half of `keySpacing`; the keyboard leaves it room along its edges) and a
+`brush`, a `KeyboardBrush`: given where a key is, the paint it is drawn with.
+`KeyboardBrush.solid(color)` is the same colour on every key;
 `KeyboardBrush.horizontal(colors)` spreads a gradient from the keyboard's left edge to its right
 edge, each key taking the part under it. Your own `KeyboardBrush` gets each key's bounds and the
 keyboard's size:

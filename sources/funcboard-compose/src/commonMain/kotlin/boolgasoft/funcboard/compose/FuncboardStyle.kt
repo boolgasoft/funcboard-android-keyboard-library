@@ -58,7 +58,8 @@ fun interface KeyboardBrush {
  * @property width the line's width
  * @property brush its colour, which may change across the keyboard ([KeyboardBrush.horizontal])
  * @property glow a halo around the line, as wide on each side; keep it within half the spacing
- *                between the keys, or a key draws over its neighbour's halo; none when 0
+ *                between the keys, or a key draws over its neighbour's halo; none when 0. The
+ *                keyboard leaves it room along its edges, on top of its contentPadding
  */
 @Immutable
 class KeyOutline(
