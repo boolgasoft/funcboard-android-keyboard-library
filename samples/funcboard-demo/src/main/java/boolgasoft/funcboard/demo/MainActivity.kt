@@ -155,7 +155,7 @@ private fun DemoScreen() {
                     "symbols" -> lShown.symbols ?: return
                     else -> lShown.letters
                 }
-                lKeyboard.show(lPanel, lShown.letters.language, listOf(lShown.letters, lShown.symbols, lShown.special))
+                lKeyboard.show(lPanel, lShown.letters.language)
             }
         })
         val lEntries = withContext(Dispatchers.Default) {
@@ -170,7 +170,7 @@ private fun DemoScreen() {
         val lId = lLayoutId ?: return@LaunchedEffect
         val lRead = readPanels(lId, if (lMac) KeyboardLoader.settingsOf("platformMac") else null)
         lPanels = lRead
-        lKeyboard.show(lRead.letters, lRead.letters.language, listOf(lRead.letters, lRead.symbols, lRead.special))
+        lKeyboard.show(lRead.letters, lRead.letters.language)
     }
 
     // The sign says where the switch leads.

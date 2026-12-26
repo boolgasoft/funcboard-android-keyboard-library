@@ -107,6 +107,12 @@ private const val MIN_LABEL_SCALE = 0.6f
 /** Hints are sized on the keyboard's text, not on the key's label. */
 private const val HINT_SCALE = 0.55f
 
+/** A hint with little ink (an apostrophe, a dash, a superscript) is drawn larger, to be seen as well as an @. */
+private const val SMALL_HINT_SCALE = 1.3f
+
+/** Hints are measured at this size: at their own, rounded to whole pixels, * is small on some screens only. */
+private const val INK_PX = 1000f
+
 /** Opacity of the label of a key the host cannot type (the background stays). */
 private const val DIMMED_ALPHA = 0.4f
 
@@ -124,14 +130,14 @@ private enum class Feel { KEY, LONG_PRESS }
 const val DEFAULT_KEY_VIBRATION_MS = 20
 private const val LONG_PRESS_VIBRATION_MS = 50
 
+/** A share of the key's height: enough room for the sign, and the letter still looks centered. */
+const val DEFAULT_LETTER_SHIFT = 0.08f
+
 /**
  * A function key whose long press did something takes its long press colour until the finger
  * leaves it, and at least this long to be seen.
  */
 private const val LONG_PRESS_FLASH_MS = 200L
-
-/** Shown on a key with variants and no hint. */
-private const val POPUP_HINT = "…"
 
 /** The popup of variants stands above the keyboard: its shadow. */
 private val POPUP_SHADOW = 6.dp
@@ -185,10 +191,10 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param keyTextScale the size of the keys' text, against the one that follows their height
  *                     (1: as is); for a host's setting of the text size
  * @param fontFamily the font of the keys, their hints and the variants; the system's when null
- * @param letterShift how far below the middle of its key a character is drawn, as a share of the
- *                    key's height (0: in the middle), for its hint above to have more room. The same
- *                    on every key that types a character, with a hint or not: a row stays aligned.
- *                    Function keys, panels and variants keep theirs in the middle.
+ * @param letterShift how far below the middle of its key a label or an icon is drawn, as a share of
+ *                    the key's height (0: in the middle), when the key has a sign at its top, to
+ *                    leave that sign more room: a letter and its hint, Tab and its Esc. A key
+ *                    without a sign, and the variants, keep theirs in the middle.
  */
 @Composable
 fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
@@ -202,7 +208,7 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
               keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS,
               keyTextScale: Float = 1f,
               fontFamily: FontFamily? = null,
-              letterShift: Float = 0f) {
+              letterShift: Float = DEFAULT_LETTER_SHIFT) {
     val lOnVibrate by rememberUpdatedState(onVibrate)
     val lKeyMs by rememberUpdatedState(keyVibrationMs)
     val lVibrate = remember(state) {
@@ -327,6 +333,8 @@ private class KeyLook(
     val shown: KeyDef,
     val hint: String?,
     val cornerSign: String?,
+    /** The key has a sign at its top: its label or icon goes down a little (letterShift). */
+    val lowered: Boolean,
 )
 
 /** On a panel, every key is drawn as a function key, characters included. */
@@ -395,15 +403,20 @@ private fun lookOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, lo
         }
     }
 
-    // Computed hints, on the symbols panel first: they depend on what the host can type.
-    val lHint = lShown.hint ?: if (keyboard.kind == "symbols")
-        KeyHints.hintFor(lShown, state.reachCosts, lEngine.getAvailableCharacters()) else null
+    // For a character key, seen from its whole panel: no hint twice, and computed ones, which
+    // depend on what the host can type.
+    val lHint = if (key.isSpecial) key.hint else state.hints(lShifted)[key]
 
     val lCornerSign = if (lName == "space" && lEngine.hasImeSwitch()) state.imeSign else null
 
+    // From the key at rest: a letter must not move when Shift changes its hint. On the symbols
+    // panel, Shift is the second page, other keys altogether.
+    val lHinted = if (key.isSpecial || keyboard.kind == "symbols") lHint != null else key in state.hints(false)
+    val lLowered = lHinted || key.nav != null || lCornerSign != null
+
     return KeyLook(lBackground, lForeground, lPressedBackground, lPressedForeground, lHintColor,
         lText, lUnderlined, lIcon,
-        !lEngine.isAvailable(key, lShifted), lShown, lHint, lCornerSign)
+        !lEngine.isAvailable(key, lShifted), lShown, lHint, lCornerSign, lLowered)
 }
 
 private fun isSingleGlyph(label: String?): Boolean {
@@ -456,6 +469,9 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
 
             lCell.labelPx = lBasePx
             var lLabel: TextLayoutResult? = null
+            // A tall glyph (Kannada, a stacked accent) only moves within its key.
+            fun shiftOf(contentHeight: Float): Float = if (!lLook.lowered) 0f
+            else min(size.height * lStyle.letterShift, max(0f, (size.height - contentHeight) / 2f))
             var lShift = 0f
             if (lLook.text.isNotEmpty()) {
                 val lPx = fitLabel(lLook.text, lBasePx, lGlyph, size)
@@ -464,11 +480,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                     fontWeight = if (lGlyph) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = lStyle.fontFamily,
                     textDecoration = if (lLook.underlined) TextDecoration.Underline else null))
-                if (!lAsFunction) {
-                    // a tall glyph (Kannada, a stacked accent) only moves within its key
-                    val lRoom = (size.height - labelExtent(lLook.text, lPx, lGlyph).height) / 2f
-                    lShift = min(size.height * lStyle.letterShift, max(0f, lRoom))
-                }
+                lShift = shiftOf(labelExtent(lLook.text, lPx, lGlyph).height)
             }
             // Read here, so that the cache follows a key moved or a keyboard resized.
             val lOutline = if (lAsFunction) lStyle.functions.outline else lStyle.letters.outline
@@ -494,7 +506,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                 val lIcon = lLook.icon?.let { icons[it] }
                 if (lIcon != null) {
                     val lIconPx = lKeyboardPx.roundToInt().toFloat()
-                    translate((size.width - lIconPx) / 2f, (size.height - lIconPx) / 2f) {
+                    translate((size.width - lIconPx) / 2f, (size.height - lIconPx) / 2f + shiftOf(lIconPx)) {
                         with(lIcon) {
                             draw(Size(lIconPx, lIconPx), alpha = lAlpha, colorFilter = ColorFilter.tint(lForeground))
                         }
@@ -523,6 +535,16 @@ private fun fitLabel(text: String, basePx: Float, bold: Boolean, room: Size): Fl
     return basePx * max(MIN_LABEL_SCALE, lScale)
 }
 
+/**
+ * Little ink, measured at [INK_PX], as shares of the text's size: small both ways (' ^ - and the superscripts), or thin
+ * and not tall (: ; ~). Not | or !, thin but as tall as a letter.
+ */
+private fun isSmallHint(ink: Rect): Boolean {
+    val lLong = max(ink.width, ink.height) / INK_PX
+    val lShort = min(ink.width, ink.height) / INK_PX
+    return lLong < 0.43f || (lLong < 0.7f && lShort < 0.2f)
+}
+
 private class PlacedHint(val layout: TextLayoutResult, val topLeft: Offset)
 
 /** The small signs in the corners of a key. */
@@ -541,17 +563,7 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
     }
 
     val lRight = size.width - inset - hintPx * 0.25f
-    val lShownHint = look.hint
-    if (lShownHint == null) {
-        // A key with variants and no hint (scripts whose upstream defines none: Hindi,
-        // Georgian...) would say nothing of its long press.
-        if (look.shown.hasMore()) {
-            val lLayout = measure(measurer, POPUP_HINT, lStyle)
-            lResult.add(PlacedHint(lLayout, Offset(lRight - lLayout.size.width,
-                size.height - inset - hintPx * 0.35f - lLayout.firstBaseline)))
-        }
-        return lResult
-    }
+    val lShownHint = look.hint ?: return lResult
 
     // The hint of a character key goes top right, as on a physical keyboard; that of a special
     // key (Esc on Tab) top left, with the other long presses of special keys.
@@ -560,17 +572,27 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
     if (lText.isEmpty()) {
         return lResult
     }
-    // A hint wider than half the key (ZWNJ) is shrunk instead of being cut.
     var lPx = hintPx
-    var lLayout = measure(measurer, lText, lStyle)
+    var lBaseline = hintPx
+    if (!key.isSpecial) {
+        val lInk = inkBounds(lText, INK_PX)
+        if (isSmallHint(lInk)) {
+            lPx = hintPx * SMALL_HINT_SCALE
+            // its top stays where it was: it grows downwards
+            lBaseline = hintPx + max(0f, -lInk.top) / INK_PX * hintPx * (SMALL_HINT_SCALE - 1f)
+        }
+    }
+    var lLayout = measure(measurer, lText, TextStyle(fontSize = lPx.toSp(), fontFamily = font))
+    // A hint wider than half the key (ZWNJ) is shrunk instead of being cut.
     val lMaxWidth = size.width * 0.5f
     if (lLayout.size.width > lMaxWidth) {
-        lPx = hintPx * lMaxWidth / lLayout.size.width
+        lPx = lPx * lMaxWidth / lLayout.size.width
+        lBaseline = min(lBaseline, lPx)
         lLayout = measure(measurer, lText, TextStyle(fontSize = lPx.toSp(), fontFamily = font))
     }
     lResult.add(PlacedHint(lLayout, Offset(
         if (key.isSpecial) inset + hintPx * 0.25f else lRight - lLayout.size.width,
-        inset + lPx - lLayout.firstBaseline)))
+        inset + lBaseline - lLayout.firstBaseline)))
     return lResult
 }
 
@@ -667,7 +689,8 @@ private fun longPress(state: FuncboardState, key: KeyDef, cell: KeyCellState): B
         val lCoordinates = cell.coordinates
         val lPosition = lCoordinates?.positionInParent() ?: Offset.Zero
         val lSize = lCoordinates?.size ?: IntSize.Zero
-        state.variants = VariantsRequest(lResult.keys, lResult.variantsCase, lPosition.x.roundToInt(),
+        val lHint = if (key.isSpecial) null else state.hints(state.engine.modifiers.isShifted)[key]
+        state.variants = VariantsRequest(KeyHints.hintFirst(lResult.keys, lHint, lResult.variantsCase), lResult.variantsCase, lPosition.x.roundToInt(),
             lPosition.y.roundToInt(), lSize.width, lSize.height, cell.labelPx)
         return true
     }

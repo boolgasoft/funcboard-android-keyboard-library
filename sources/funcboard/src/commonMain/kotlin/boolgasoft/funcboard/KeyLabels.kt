@@ -11,7 +11,8 @@ import kotlin.jvm.JvmStatic
  *
  * Words follow physical keyboards: English almost everywhere (Arabic, Indian, Russian,
  * Chinese, Portuguese, Dutch keyboards all print Esc, Ins, Del, Ctrl), translated only
- * where keyboards traditionally are (French, German, Spanish, Italian). The language is
+ * where keyboards traditionally are (French, German, Spanish, Italian). Esc stays Esc
+ * everywhere: the French Echap, in the corner of Tab, was too small to read. The language is
  * the layout's, as on a physical keyboard: AZERTY prints Suppr because it is French,
  * not because its owner is.
  */
@@ -38,7 +39,6 @@ object KeyLabels {
 
     /** English label -> translations, by language. */
     private val WORDS = mapOf(
-        "Esc" to mapOf("fr" to "Echap"),
         "Ins" to mapOf("fr" to "Inser", "de" to "Einfg"),
         "Del" to mapOf("fr" to "Suppr", "de" to "Entf", "es" to "Supr", "it" to "Canc"),
         "Ctrl" to mapOf("de" to "Strg"),

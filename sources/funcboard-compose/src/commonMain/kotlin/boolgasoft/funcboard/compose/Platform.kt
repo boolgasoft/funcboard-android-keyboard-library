@@ -1,6 +1,7 @@
 package boolgasoft.funcboard.compose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
 
@@ -13,3 +14,6 @@ internal expect fun screenSizePx(): IntSize
  * vowel signs) overhang their advance.
  */
 internal expect fun labelExtent(text: String, sizePx: Float, bold: Boolean): Size
+
+/** Where a text drawn at [sizePx] leaves ink, from its start on the baseline (up is negative). */
+internal expect fun inkBounds(text: String, sizePx: Float): Rect

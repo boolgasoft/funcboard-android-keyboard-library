@@ -169,14 +169,17 @@ and `pressedContent`...).
 | `cornerRadius` | | the corners of every key, the popup's included (4 dp) |
 | `keyTextScale` | | the size of the keys' text, against the one that follows their height (1: as is); for a setting of your own |
 | `fontFamily` | | the font of the keys, their hints and the variants; the system's by default |
-| `letterShift` | | how far below the middle of its key a character is drawn, as a share of the key's height, to leave its hint more room (0: in the middle); function keys and variants stay in the middle |
+| `letterShift` | | how far below the middle of its key a label or an icon is drawn, as a share of the key's height, when the key has a sign at its top (0.08 by default; 0: in the middle); keys without a sign and variants stay in the middle |
 
 **The keys' text follows their height**: 45% of it, 12 sp at least, and Android's font size
 counts. A taller keyboard (a tablet, a higher `settings.heightPercent`) has a larger text; the hints and
 the popup of variants follow.
 
 `hint` is the small sign in the corner of a key: top right on a letter (another character it
-gives), top left on a function key (Esc on Tab, the panel of a long press).
+gives), top left on a function key (Esc on Tab, the panel of a long press). Every key with
+variants has one, and the popup starts with it. A panel shows as many different ones as possible:
+when two keys type `@`, the one that types nothing else shows it, and a sign is repeated only on a
+key that has nothing else to show.
 
 **Outlines.** A `KeyOutline` has a `width`, a `glow` (a halo around the line, as wide on each
 side; keep it within half of `keySpacing`; the keyboard leaves it room along its edges) and a

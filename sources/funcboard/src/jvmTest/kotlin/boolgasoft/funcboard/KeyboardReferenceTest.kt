@@ -4,14 +4,14 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.TreeMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 
 /**
  * What the keyboard computes for every file of the layouts, against what the Java
- * code computed before it moved to Kotlin (client 1.10.6.6). The Java text was 10 MB: only
+ * code computed before it moved to Kotlin (client 1.10.6.6); the hints, whose rule changed since,
+ * are in KeyHintsTest. The Java text was 10 MB: only
  * the SHA-256 of each section is kept (keyboard-reference.sha256). The text the Kotlin
  * code writes is left in build/keyboard-reference.txt, to compare when a section differs.
  */
@@ -55,7 +55,6 @@ class KeyboardReferenceTest {
     }
 
     private fun writeLayouts(out: StringBuilder) {
-        val lAscii = (0x20 until 0x7F).toHashSet()
         val lNames = mDir.list()!!.filter { it.endsWith(".json") && it != "layouts-index.json" }
             .map { it.removeSuffix(".json") }.sorted()
         for (lName in lNames) {
@@ -70,15 +69,6 @@ class KeyboardReferenceTest {
                 val lW15 = KeyWidths(lDef, 1.5f)
                 out.append("grid ${lW13.gridWidth()} ${lW15.gridWidth()}\n")
 
-                val lPanels = ArrayList<KeyboardDef?>()
-                lPanels.add(lDef)
-                if (lDef.kind == "layout") {
-                    lPanels.add(lDef.symbols?.let { load(it, lSettings) })
-                    lPanels.add(load("panel-special", lSettings))
-                }
-                val lCosts = KeyHints.reachCosts(lPanels)
-                out.append("costs ${TreeMap(lCosts)}\n")
-
                 for (lRow in 0 until lDef.rowCount()) {
                     out.append("row $lRow ${lW13.rowWidth(lRow)} ${lW15.rowWidth(lRow)}\n")
                     val lKeys = lDef.rows[lRow]
@@ -91,9 +81,7 @@ class KeyboardReferenceTest {
                                 " icon=${q(KeyLabels.iconOf(lKey))}" +
                                 " blank=${KeyLabels.isBlank(lKey)}" +
                                 " tr=${q(KeyLabels.translate(lKey.displayLabel(), lDef.language))}" +
-                                " dc=${q(KeyDef.onDottedCircle(lKey.character))}" +
-                                " hintA=${q(KeyHints.hintFor(lKey, lCosts, null))}" +
-                                " hintB=${q(KeyHints.hintFor(lKey, lCosts, lAscii))}\n")
+                                " dc=${q(KeyDef.onDottedCircle(lKey.character))}\n")
                         val lShifted = lKey.withShift(lCase)
                         out.append("  shift=${key(lShifted)} display=${q(lShifted.displayLabel())}" +
                                 " cps=${codePoints(lShifted.codePoints())}\n")

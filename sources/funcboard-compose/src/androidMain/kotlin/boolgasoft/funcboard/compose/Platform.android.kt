@@ -23,3 +23,12 @@ internal actual fun labelExtent(text: String, sizePx: Float, bold: Boolean): Siz
     lPaint.getTextBounds(text, 0, text.length, lBounds)
     return Size(max(lBounds.width().toFloat(), lPaint.measureText(text)), lBounds.height().toFloat())
 }
+
+internal actual fun inkBounds(text: String, sizePx: Float): androidx.compose.ui.geometry.Rect {
+    val lPaint = Paint()
+    lPaint.textSize = sizePx
+    val lBounds = Rect()
+    lPaint.getTextBounds(text, 0, text.length, lBounds)
+    return androidx.compose.ui.geometry.Rect(lBounds.left.toFloat(), lBounds.top.toFloat(),
+        lBounds.right.toFloat(), lBounds.bottom.toFloat())
+}

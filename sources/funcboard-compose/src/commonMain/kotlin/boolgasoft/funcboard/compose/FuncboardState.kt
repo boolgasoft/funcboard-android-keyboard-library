@@ -53,9 +53,16 @@ class FuncboardState {
 
     internal var variants by mutableStateOf<VariantsRequest?>(null)
 
-    /** Gestures each character takes on the layout's panels (KeyHints). */
-    internal var reachCosts by mutableStateOf<Map<String, Int>?>(null)
-        private set
+    /** The hints of the panel shown, without and with Shift; emptied when it changes. */
+    private val mHints = HashMap<Boolean, Map<KeyDef, String>>()
+
+    /** The hint of each character key that shows one, by its key at rest (KeyHints). */
+    internal fun hints(shifted: Boolean): Map<KeyDef, String> {
+        val lKeyboard = keyboard ?: return emptyMap()
+        return mHints.getOrPut(shifted) {
+            KeyHints.shown(lKeyboard, shifted, engine.getAvailableCharacters())
+        }
+    }
 
     init {
         engine.modifiers.setOnChange { revision++ }
@@ -70,14 +77,12 @@ class FuncboardState {
      *
      * @param labelLanguage the language the words of special keys follow (Del, Suppr, Entf):
      *                      the letters layout's, shared by its other panels; null: English
-     * @param panels the panels of the layout (letters, symbols, special), from which a
-     *               character is "easier to reach elsewhere" than in a popup
      */
-    fun show(keyboard: KeyboardDef?, labelLanguage: String? = null, panels: List<KeyboardDef?> = listOf(keyboard)) {
+    fun show(keyboard: KeyboardDef?, labelLanguage: String? = null) {
         engine.setKeyboard(keyboard)
         this.keyboard = keyboard
         this.labelLanguage = labelLanguage
-        reachCosts = KeyHints.reachCosts(panels)
+        mHints.clear()
         variants = null
         revision++
     }
@@ -88,6 +93,7 @@ class FuncboardState {
      */
     fun setAvailableCharacters(available: Set<Int>?) {
         engine.setAvailableCharacters(available)
+        mHints.clear()
         revision++
     }
 

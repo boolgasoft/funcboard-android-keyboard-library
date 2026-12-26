@@ -129,7 +129,7 @@ A key carries **either** `c` (a character) **or** `key` (a special key). Never b
 | `c` | the character typed, as a **string** |
 | `key` | the name of a special key (see below) |
 | `more` | variants shown on a **long press** |
-| `hint` | small character shown as a hint: what the long press gives on the spot (the variants popup, or the key it types). **Top right** on a character key, **top left** on a special key (`Esc` on Tab), with the other long presses of special keys (`nav`, input method switch on the space bar). Without `hint`, a key that has variants shows a small `…`: its long press stays discoverable |
+| `hint` | small character shown as a hint: what the long press gives on the spot (the variants popup, or the key it types). **Top right** on a character key, **top left** on a special key (`Esc` on Tab), with the other long presses of special keys (`nav`, input method switch on the space bar). The engine shows as many different hints as possible on a panel, from the keys' `hint` or their variants: the key with no other choice keeps it (`@` on q, `~` on 2), and a hint is repeated only where nothing else is left. The popup starts with it (`KeyHints`) |
 | `nav` | sign shown **top left**: the long press **changes panel** — to the remaining panel (neither the current one nor the short press's). A text (`Ψ` to the symbols, `Fn` to the special panel) or the name of an icon (`res/drawable/ic_key_<name>.xml`) |
 | `icon` | icon drawn instead of the label (`res/drawable/ic_key_<name>.xml`). Optional: special keys get theirs from their name (`KeyLabels`); the label stays the description for the screen reader |
 | `label` | label shown, if different from `c` |
@@ -162,10 +162,11 @@ styles, off-centre glyphs) but with **Material Symbols Rounded icons** (Google,
 Apache 2.0), weight 300, at the size of the letters. They are tied to the **name** of
 the key (`shift`, `enter`, `left`…), in the engine: no layout has to declare them.
 
-Keys showing words (`Esc`, `Ins`, `Del`, `Ctrl`) are written **in English** in the data;
+Keys showing words (`Ins`, `Del`, `Ctrl`) are written **in English** in the data;
 the engine translates them **according to the language of the layout**, where physical
-keyboards do: French (`Echap`, `Inser`, `Suppr`), German (`Einfg`, `Entf`, `Strg`),
-Spanish (`Supr`), Italian (`Canc`).
+keyboards do: French (`Inser`, `Suppr`), German (`Einfg`, `Entf`, `Strg`),
+Spanish (`Supr`), Italian (`Canc`). `Esc` is never translated: `Echap` was too long for the
+corner of Tab.
 
 ### No width in the data
 
