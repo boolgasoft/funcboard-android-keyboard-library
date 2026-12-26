@@ -48,6 +48,12 @@ class FuncboardState {
     /** The user's settings: height, long press delay, vibration. */
     var settings by mutableStateOf(KeyboardSettings())
 
+    /**
+     * Shows a combining mark (Thai, Hindi...) on a dotted circle, which says where the letter goes;
+     * false: the mark alone. [KeyboardDef.circledMark] tells whether a layout has any.
+     */
+    var dottedCircle by mutableStateOf(true)
+
     internal var imeSign by mutableStateOf<String?>(null)
         private set
 

@@ -128,6 +128,9 @@ Optional, through `FuncboardState`:
 - `setImeSwitch`: a long press on the space bar switches an input method;
 - `armedModifiers`, `consumeModifiers`: the modifiers armed for the next key, for something your
   application sends itself (Ctrl + a mouse click), then released;
+- `dottedCircle`: false shows a combining mark (a Thai tone, a Hindi vowel sign) alone, without the
+  dotted circle that stands for its letter; `KeyboardDef.circledMark()` tells whether a layout has
+  any, null if not;
 - `onVibrate`, a parameter of `Funcboard`: the keyboard says when and how long, you vibrate;
   `keyVibrationMs` lengthens a key's vibration, for phones that do not feel the short one.
 

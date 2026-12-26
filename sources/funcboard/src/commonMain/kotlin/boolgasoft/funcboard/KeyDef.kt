@@ -158,6 +158,21 @@ class KeyDef(
         }
 
         /**
+         * [text], as [onDottedCircle] or its file gives it, without the circle under its mark:
+         * a no-break space instead. A mark with nothing before it would get a circle from
+         * Android itself, in the Indic scripts and Khmer.
+         */
+        @JvmStatic
+        fun withoutDottedCircle(text: String): String =
+            if (startsWithCircledMark(text)) NO_BREAK_SPACE + text.substring(DOTTED_CIRCLE.length) else text
+
+        private const val NO_BREAK_SPACE = "\u00A0"
+
+        private fun startsWithCircledMark(text: String): Boolean =
+            text.length > DOTTED_CIRCLE.length && text.startsWith(DOTTED_CIRCLE)
+                    && Unicode.isMark(codePointAt(text, DOTTED_CIRCLE.length))
+
+        /**
          * Everyday Georgian (mkhedruli, U+10D0-U+10FF) has no capitals in use: since
          * Unicode 11, uppercase() turns it into mtavruli, an alphabet of capitals kept for
          * titles. A Georgian pressing Shift expects the distinct letters of the layout, not

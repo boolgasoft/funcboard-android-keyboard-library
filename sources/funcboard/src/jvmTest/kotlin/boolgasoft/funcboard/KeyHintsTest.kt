@@ -92,4 +92,15 @@ class KeyHintsTest {
         File("build").mkdirs()
         File("build/key-hints.txt").writeText(lOut.toString(), Charsets.UTF_8)
     }
+
+    @Test
+    fun aHintIsInItsPopup() {
+        val lMissing = mDir.list()!!.filter { it.startsWith("layout-") }.map { it.removeSuffix(".json") }.flatMap { lName ->
+            load(lName).rows.flatten().flatMap { listOfNotNull(it, it.shifted) }
+                .filter { lKey -> !lKey.isSpecial && lKey.hint != null && codePointsOf(lKey.hint).size == 1
+                        && lKey.more.none { it.character == lKey.hint || it.label == lKey.hint } }
+                .map { "$lName ${it.character} ${it.hint}" }
+        }
+        assertEquals(emptyList(), lMissing)
+    }
 }

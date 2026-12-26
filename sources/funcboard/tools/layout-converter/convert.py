@@ -799,6 +799,27 @@ def _apply_adjustment_file(rows, layout_id, path):
 # Output
 # ---------------------------------------------------------------------------
 
+def put_hints_in_long_press(keys):
+    """A hint announces what the long press gives: a character that the long press lacks
+    (the '?' preferred for the '.' key, a variant dropped because it has a key of its own)
+    enters it, first. A hint may also be the label of its variant (ZWNJ), or of several ([]).
+    The upstream's "and more" sign announces nothing: the engine picks a hint instead."""
+    for key in keys:
+        for version in (key, key.get("shift")):
+            if not isinstance(version, dict) or not version.get("c") or not version.get("hint"):
+                continue
+            hint = version["hint"]
+            if hint == "\u22ef":
+                del version["hint"]
+                continue
+            if len(hint) > 1:
+                continue
+            more = version.get("more", [])
+            if all(hint not in ((m,) if isinstance(m, str) else (m.get("c"), m.get("label")))
+                   for m in more):
+                version["more"] = [{"c": hint, "label": hint}] + more
+
+
 def _compact_more(more):
     """A variant is written in short form when its label is its character."""
     return [m["c"] if m.get("label", m["c"]) == m["c"] else {"c": m["c"], "label": m["label"]}
@@ -919,6 +940,7 @@ def convert(layout, texts, rules, warnings):
     for row in named:
         if row is rules["bottomRow"]:
             continue
+        put_hints_in_long_press(row["keys"])
         row["keys"] = [_clean_key(k) for k in row["keys"]]
 
     return {
@@ -1105,6 +1127,7 @@ def convert_uk(layout, texts, rules, warnings):
     for row in named:
         if row is rules["bottomRow"]:
             continue
+        put_hints_in_long_press(row["keys"])
         row["keys"] = [_clean_key(k) for k in row["keys"]]
 
     return {

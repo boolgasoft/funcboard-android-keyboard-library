@@ -218,6 +218,18 @@ class ParsingTest(unittest.TestCase):
         self.assertEqual(["X", "a", "b"],
                          convert.insert_additional_more_keys(["a", "b"], ["X"]))
 
+    def test_a_hint_is_in_the_long_press(self):
+        keys = [{"c": ".", "hint": "?", "more": ["!"]}, {"c": "g", "hint": "q"},
+                {"c": "x", "hint": "[]", "more": ["[", "]"]}, {"c": "a", "hint": "b", "more": ["c", "b"]},
+                {"c": "d", "shift": {"c": "e", "hint": "\u22ef", "more": ["f"]}},
+                {"key": "tab", "hint": "Esc"}]
+        convert.put_hints_in_long_press(keys)
+        self.assertEqual([{"c": ".", "hint": "?", "more": [{"c": "?", "label": "?"}, "!"]},
+                          {"c": "g", "hint": "q", "more": [{"c": "q", "label": "q"}]},
+                          {"c": "x", "hint": "[]", "more": ["[", "]"]}, {"c": "a", "hint": "b", "more": ["c", "b"]},
+                          {"c": "d", "shift": {"c": "e", "more": ["f"]}},
+                          {"key": "tab", "hint": "Esc"}], keys)
+
     def test_label_and_output(self):
         self.assertEqual(("x", "lbl"), convert.parse_key_spec("lbl|x"))
         self.assertEqual((",", ","), convert.parse_key_spec("\\,"))

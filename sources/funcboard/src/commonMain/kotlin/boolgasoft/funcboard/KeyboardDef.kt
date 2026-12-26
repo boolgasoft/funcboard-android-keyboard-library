@@ -40,4 +40,18 @@ class KeyboardDef(
     fun shiftCase(): String? = if (kind == "symbols") null else language
 
     fun rowCount(): Int = rows.size
+
+    /**
+     * The first combining mark a key types (a Thai tone, a Hindi vowel sign), on its dotted
+     * circle: at rest, else with Shift, else in a long press. Null when the keyboard has none:
+     * the circles, and a setting about them, do not concern it.
+     */
+    fun circledMark(): String? {
+        val lKeys = rows.flatten()
+        val lAll = lKeys.asSequence() + lKeys.asSequence().mapNotNull { it.shifted } +
+                lKeys.asSequence().flatMap { it.more + (it.shifted?.more ?: emptyList()) }
+        return lAll.mapNotNull { it.character }.firstNotNullOfOrNull { lCharacter ->
+            KeyDef.onDottedCircle(lCharacter).takeIf { it != lCharacter }
+        }
+    }
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -335,7 +336,30 @@ private class KeyLook(
     val cornerSign: String?,
     /** The key has a sign at its top: its label or icon goes down a little (letterShift). */
     val lowered: Boolean,
+    /** Combining marks on their dotted circle, or alone. */
+    val dottedCircle: Boolean,
 )
+
+/** [text] as the host wants its combining mark: on its dotted circle, or alone. */
+private fun circled(text: String, dottedCircle: Boolean): String =
+    if (dottedCircle) text else KeyDef.withoutDottedCircle(text)
+
+/**
+ * How far to move [text], a mark drawn without its circle, for its ink to be where its advance
+ * was: the mark stands over the space that replaces the circle, or beside it.
+ *
+ * @param end its ink ends where its advance did, instead of being in the middle of it
+ */
+private fun markShift(text: String, circled: String, px: Float, advance: Float, end: Boolean = false): Float {
+    if (text == circled) {
+        return 0f
+    }
+    val lInk = inkBounds(text, INK_PX)
+    if (lInk.width <= 0f) {
+        return 0f
+    }
+    return if (end) advance - lInk.right / INK_PX * px else advance / 2f - (lInk.left + lInk.right) / 2f / INK_PX * px
+}
 
 /** On a panel, every key is drawn as a function key, characters included. */
 private fun drawnAsFunction(keyboard: KeyboardDef, key: KeyDef): Boolean =
@@ -371,7 +395,7 @@ private fun lookOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, lo
     var lText = when {
         lIcon != null || KeyLabels.isBlank(key) -> ""
         key.isSpecial -> KeyLabels.translate(key.displayLabel(), lLanguage) ?: ""
-        else -> lShown.displayLabel() ?: ""
+        else -> circled(lShown.displayLabel() ?: "", state.dottedCircle)
     }
 
     if (lName == "page") {
@@ -416,7 +440,7 @@ private fun lookOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, lo
 
     return KeyLook(lBackground, lForeground, lPressedBackground, lPressedForeground, lHintColor,
         lText, lUnderlined, lIcon,
-        !lEngine.isAvailable(key, lShifted), lShown, lHint, lCornerSign, lLowered)
+        !lEngine.isAvailable(key, lShifted), lShown, lHint, lCornerSign, lLowered, state.dottedCircle)
 }
 
 private fun isSingleGlyph(label: String?): Boolean {
@@ -473,6 +497,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
             fun shiftOf(contentHeight: Float): Float = if (!lLook.lowered) 0f
             else min(size.height * lStyle.letterShift, max(0f, (size.height - contentHeight) / 2f))
             var lShift = 0f
+            var lMarkShift = 0f
             if (lLook.text.isNotEmpty()) {
                 val lPx = fitLabel(lLook.text, lBasePx, lGlyph, size)
                 lCell.labelPx = lPx
@@ -481,6 +506,10 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                     fontFamily = lStyle.fontFamily,
                     textDecoration = if (lLook.underlined) TextDecoration.Underline else null))
                 lShift = shiftOf(labelExtent(lLook.text, lPx, lGlyph).height)
+                if (!lLook.dottedCircle && !key.isSpecial) {
+                    lMarkShift = markShift(lLook.text, lLook.shown.displayLabel() ?: "", lPx,
+                        lLabel.multiParagraph.maxIntrinsicWidth)
+                }
             }
             // Read here, so that the cache follows a key moved or a keyboard resized.
             val lOutline = if (lAsFunction) lStyle.functions.outline else lStyle.letters.outline
@@ -500,7 +529,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                 if (lLabel != null) {
                     // On whole pixels: the glyphs of two keys sit alike in their keys.
                     drawText(lLabel, color = lForeground, alpha = lAlpha, topLeft = Offset(
-                        floor((size.width - floor(lLabel.multiParagraph.maxIntrinsicWidth)) / 2f),
+                        floor((size.width - floor(lLabel.multiParagraph.maxIntrinsicWidth)) / 2f + lMarkShift),
                         floor((size.height - lLabel.size.height) / 2f + lShift)))
                 }
                 val lIcon = lLook.icon?.let { icons[it] }
@@ -567,8 +596,9 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
 
     // The hint of a character key goes top right, as on a physical keyboard; that of a special
     // key (Esc on Tab) top left, with the other long presses of special keys.
-    val lText = (if (key.isSpecial) KeyLabels.translate(lShownHint, language) else KeyDef.onDottedCircle(lShownHint))
+    val lCircled = (if (key.isSpecial) KeyLabels.translate(lShownHint, language) else KeyDef.onDottedCircle(lShownHint))
         ?: return lResult
+    val lText = if (key.isSpecial) lCircled else circled(lCircled, look.dottedCircle)
     if (lText.isEmpty()) {
         return lResult
     }
@@ -591,7 +621,7 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
         lLayout = measure(measurer, lText, TextStyle(fontSize = lPx.toSp(), fontFamily = font))
     }
     lResult.add(PlacedHint(lLayout, Offset(
-        if (key.isSpecial) inset + hintPx * 0.25f else lRight - lLayout.size.width,
+        if (key.isSpecial) inset + hintPx * 0.25f else lRight - lLayout.size.width + markShift(lText, lCircled, lPx, lLayout.size.width.toFloat(), end = true),
         inset + lBaseline - lLayout.firstBaseline)))
     return lResult
 }
@@ -819,7 +849,8 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
     val lBoard = LocalFuncboardLook.current
     val lCase = request.variantsCase
     val lLabel = (if (lCase != null) variant.toUpperCase(lCase).displayLabel() else variant.displayLabel()) ?: ""
-    val lText = (if (variant.isSpecial) KeyLabels.translate(lLabel, state.labelLanguage) else lLabel) ?: ""
+    val lText = (if (variant.isSpecial) KeyLabels.translate(lLabel, state.labelLanguage)
+        else circled(lLabel, state.dottedCircle)) ?: ""
     val lAvailable = state.engine.isAvailable(if (lCase != null) variant.toUpperCase(lCase) else variant, false)
 
     // One line: a word (Echap) wider than the key is shrunk instead of wrapping.
@@ -827,6 +858,7 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
     val lTextWidth = remember(lText, lStyle) { measure(measurer, lText, lStyle).size.width }
     val lRoom = (widthPx - padPx * 2) * 0.9f
     val lPx = if (lTextWidth > lRoom) request.textPx * lRoom / lTextWidth else request.textPx
+    val lMarkShift = if (variant.isSpecial) 0f else markShift(lText, lLabel, lPx, lTextWidth * lPx / request.textPx)
 
     val lInteraction = remember { MutableInteractionSource() }
     val lPressed by lInteraction.collectIsPressedAsState()
@@ -852,7 +884,7 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
             }
         },
         contentAlignment = Alignment.Center) {
-        BasicText(lText, modifier = Modifier.alpha(if (lAvailable) 1f else DIMMED_ALPHA), style = with(lDensity) {
+        BasicText(lText, modifier = Modifier.offset { IntOffset(lMarkShift.roundToInt(), 0) }.alpha(if (lAvailable) 1f else DIMMED_ALPHA), style = with(lDensity) {
             TextStyle(fontSize = lPx.toSp(), fontFamily = lBoard.fontFamily,
                 color = if (lPressed) lBoard.popup.pressedContent else lBoard.popup.keyContent)
         }, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
