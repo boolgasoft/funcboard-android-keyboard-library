@@ -152,10 +152,11 @@ private class FuncboardLook(
     val keySpacing: Dp,
     val cornerRadius: Dp,
     val fontFamily: FontFamily?,
+    val letterShift: Float,
 )
 
 private val LocalFuncboardLook = staticCompositionLocalOf {
-    FuncboardLook(FuncboardDefaults.letters(), FuncboardDefaults.functions(), FuncboardDefaults.popup(), 4.dp, 4.dp, null)
+    FuncboardLook(FuncboardDefaults.letters(), FuncboardDefaults.functions(), FuncboardDefaults.popup(), 4.dp, 4.dp, null, 0f)
 }
 
 /**
@@ -184,6 +185,10 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param keyTextScale the size of the keys' text, against the one that follows their height
  *                     (1: as is); for a host's setting of the text size
  * @param fontFamily the font of the keys, their hints and the variants; the system's when null
+ * @param letterShift how far below the middle of its key a character is drawn, as a share of the
+ *                    key's height (0: in the middle), for its hint above to have more room. The same
+ *                    on every key that types a character, with a hint or not: a row stays aligned.
+ *                    Function keys, panels and variants keep theirs in the middle.
  */
 @Composable
 fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
@@ -196,7 +201,8 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
               onVibrate: (Int) -> Unit = {},
               keyVibrationMs: Int = DEFAULT_KEY_VIBRATION_MS,
               keyTextScale: Float = 1f,
-              fontFamily: FontFamily? = null) {
+              fontFamily: FontFamily? = null,
+              letterShift: Float = 0f) {
     val lOnVibrate by rememberUpdatedState(onVibrate)
     val lKeyMs by rememberUpdatedState(keyVibrationMs)
     val lVibrate = remember(state) {
@@ -213,8 +219,8 @@ fun Funcboard(state: FuncboardState, modifier: Modifier = Modifier,
     val lIcons = FUNCBOARD_ICONS.mapValues { rememberVectorPainter(it.value) }
 
     // Left to right in every language of the interface, the keys in the order of the file.
-    val lLook = remember(letters, functions, popup, keySpacing, cornerRadius, fontFamily) {
-        FuncboardLook(letters, functions, popup, keySpacing, cornerRadius, fontFamily)
+    val lLook = remember(letters, functions, popup, keySpacing, cornerRadius, fontFamily, letterShift) {
+        FuncboardLook(letters, functions, popup, keySpacing, cornerRadius, fontFamily, letterShift)
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr,
         LocalFuncboardLook provides lLook) {
@@ -450,6 +456,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
 
             lCell.labelPx = lBasePx
             var lLabel: TextLayoutResult? = null
+            var lShift = 0f
             if (lLook.text.isNotEmpty()) {
                 val lPx = fitLabel(lLook.text, lBasePx, lGlyph, size)
                 lCell.labelPx = lPx
@@ -457,6 +464,11 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                     fontWeight = if (lGlyph) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = lStyle.fontFamily,
                     textDecoration = if (lLook.underlined) TextDecoration.Underline else null))
+                if (!lAsFunction) {
+                    // a tall glyph (Kannada, a stacked accent) only moves within its key
+                    val lRoom = (size.height - labelExtent(lLook.text, lPx, lGlyph).height) / 2f
+                    lShift = min(size.height * lStyle.letterShift, max(0f, lRoom))
+                }
             }
             // Read here, so that the cache follows a key moved or a keyboard resized.
             val lOutline = if (lAsFunction) lStyle.functions.outline else lStyle.letters.outline
@@ -477,7 +489,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
                     // On whole pixels: the glyphs of two keys sit alike in their keys.
                     drawText(lLabel, color = lForeground, alpha = lAlpha, topLeft = Offset(
                         floor((size.width - floor(lLabel.multiParagraph.maxIntrinsicWidth)) / 2f),
-                        floor((size.height - lLabel.size.height) / 2f)))
+                        floor((size.height - lLabel.size.height) / 2f + lShift)))
                 }
                 val lIcon = lLook.icon?.let { icons[it] }
                 if (lIcon != null) {

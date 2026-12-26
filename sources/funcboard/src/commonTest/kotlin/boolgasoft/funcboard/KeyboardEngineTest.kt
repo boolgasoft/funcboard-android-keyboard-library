@@ -97,6 +97,24 @@ class KeyboardEngineTest {
     }
 
     @Test
+    fun theHostUsesTheArmedModifiers() {
+        val lEngine = engine()
+        assertEquals(0, lEngine.armedModifiers())
+        lEngine.press(special("ctrl"), 1_000_000)
+        lEngine.press(special("shift"), 1_001_000)
+        // read as often as needed (a wheel turning), then released once
+        assertEquals(KeyModifiers.CTRL or KeyModifiers.SHIFT, lEngine.armedModifiers())
+        assertEquals(KeyModifiers.CTRL or KeyModifiers.SHIFT, lEngine.armedModifiers())
+        lEngine.consumeModifiers()
+        assertEquals(0, lEngine.armedModifiers())
+        // Caps Lock: neither counted nor released
+        lEngine.modifiers.lockShift()
+        assertEquals(0, lEngine.armedModifiers())
+        lEngine.consumeModifiers()
+        assertEquals(ModifierState.Latch.LOCKED, lEngine.modifiers.shift())
+    }
+
+    @Test
     fun aRepeatingKeyKeepsItsModifiersForTheWholeBurst() {
         val lEngine = engine()
         val lRight = special("right", repeat = true)

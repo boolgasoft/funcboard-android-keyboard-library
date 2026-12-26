@@ -214,6 +214,17 @@ class KeyboardEngine {
     }
 
     /**
+     * The modifiers armed for the next key, as [KeyModifiers] flags, for something the host
+     * sends itself (a mouse click). As for a special key: a locked Shift does not count.
+     */
+    fun armedModifiers(): Int = modifiers.snapshot().specialKeyModifiers()
+
+    /** The host used [armedModifiers]: they are released, as after a key. */
+    fun consumeModifiers() {
+        modifiers.consume()
+    }
+
+    /**
      * The panel that is neither the one shown nor the one the key's tap goes to:
      * "letters", "symbols" or "panel" (the special panel).
      */

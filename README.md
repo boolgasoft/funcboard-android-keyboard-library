@@ -126,6 +126,8 @@ Optional, through `FuncboardState`:
 - `settings`: height (a share of the screen), long press delay, vibration;
 - `setAvailableCharacters`: the keys your application cannot type are dimmed;
 - `setImeSwitch`: a long press on the space bar switches an input method;
+- `armedModifiers`, `consumeModifiers`: the modifiers armed for the next key, for something your
+  application sends itself (Ctrl + a mouse click), then released;
 - `onVibrate`, a parameter of `Funcboard`: the keyboard says when and how long, you vibrate;
   `keyVibrationMs` lengthens a key's vibration, for phones that do not feel the short one.
 
@@ -167,6 +169,7 @@ and `pressedContent`...).
 | `cornerRadius` | | the corners of every key, the popup's included (4 dp) |
 | `keyTextScale` | | the size of the keys' text, against the one that follows their height (1: as is); for a setting of your own |
 | `fontFamily` | | the font of the keys, their hints and the variants; the system's by default |
+| `letterShift` | | how far below the middle of its key a character is drawn, as a share of the key's height, to leave its hint more room (0: in the middle); function keys and variants stay in the middle |
 
 **The keys' text follows their height**: 45% of it, 12 sp at least, and Android's font size
 counts. A taller keyboard (a tablet, a higher `settings.heightPercent`) has a larger text; the hints and

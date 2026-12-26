@@ -102,6 +102,16 @@ class FuncboardState {
         revision++
     }
 
+    /**
+     * The modifiers armed for the next key, as KeyModifiers flags, for something the host sends
+     * itself: Ctrl + a mouse click. A locked Shift (Caps Lock) does not count. Once used, call
+     * [consumeModifiers].
+     */
+    fun armedModifiers(): Int = engine.armedModifiers()
+
+    /** Releases the armed modifiers, as after a key. A locked Shift stays. */
+    fun consumeModifiers() = engine.consumeModifiers()
+
     /** Locks Shift (to show the Shift layer, without touching the keyboard). */
     fun lockShift() {
         engine.modifiers.lockShift()
