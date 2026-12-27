@@ -182,7 +182,7 @@ private val LocalFuncboardLook = staticCompositionLocalOf {
  * @param contentPadding the space between the keyboard's edges and its keys; none by default.
  *   The keys' halo ([KeyOutline.glow]) is given room of its own, on top of it
  * @param keySpacing the space between two keys, and between two rows; the same in the popup
- *                   of variants
+ *                   of variants. It is only seen: a tap in it goes to the key next to it
  * @param cornerRadius the corners of every key, the variants' included
  * @param onVibrate the host's vibration, given its length in ms; the keyboard only decides
  *                  when, and whether the user wants it
@@ -262,7 +262,10 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
     Layout(content = {
         for (lRow in keyboard.rows) {
             for (lKey in lRow) {
-                KeyCell(state, keyboard, lKey, lKeyText, measurer, icons, vibrate)
+                // Two children per key: what is drawn, and what is touched, which is larger.
+                val lCell = remember(lKey) { KeyCellState() }
+                KeyCell(state, keyboard, lKey, lCell, lKeyText, measurer, icons)
+                KeyTouchArea(state, keyboard, lKey, lCell, vibrate)
             }
         }
     }) { measurables, constraints ->
@@ -292,13 +295,22 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
             lKeyText.px = max(MIN_KEY_TEXT_SP.sp.toPx(), (lRowPitch - lGap) * KEY_TEXT_HEIGHT_RATIO * fontScale) * textScale
         }
         // What a gradient laid over the keyboard spans: the keyboard with its padding.
-        lKeyText.keyboard = Size((lPadLeft + lAvailable + lPadRight).toFloat(), (lPadTop + lHeight + lPadBottom).toFloat())
+        val lTotalWidth = lPadLeft + lAvailable + lPadRight
+        val lTotalHeight = lPadTop + lHeight + lPadBottom
+        lKeyText.keyboard = Size(lTotalWidth.toFloat(), lTotalHeight.toFloat())
 
         var lNext = 0
         val lPlaced = ArrayList<Pair<androidx.compose.ui.layout.Placeable, IntOffset>>(measurables.size)
         for (lRowIdx in 0 until lRowCount) {
             val lTop = (lRowIdx * lRowPitch).roundToInt()
             val lBottom = ((lRowIdx + 1) * lRowPitch - lGap).roundToInt()
+            // What is touched has no gap: each key takes half of the spaces around it, and those
+            // at the ends take all there is up to the keyboard's edge (its padding, and the
+            // empty ends of a row shorter than the others).
+            val lTouchTop = if (lRowIdx == 0) 0 else lPadTop + (lRowIdx * lRowPitch - lGap / 2f).roundToInt()
+            val lTouchBottom = if (lRowIdx == lRowCount - 1) lTotalHeight
+                else lPadTop + ((lRowIdx + 1) * lRowPitch - lGap / 2f).roundToInt()
+            var lTouchLeft = 0
             // A row shorter than the grid, with no key to fill it, is centred.
             var lX = (lAvailable + lGap - lWidths.rowWidth(lRowIdx) * lUnit) / 2f
             for (lKeyIdx in keyboard.rows[lRowIdx].indices) {
@@ -309,9 +321,15 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
                     max(0, lRight - lLeft), max(0, lBottom - lTop)))
                 lPlaced.add(lPlaceable to IntOffset(lPadLeft + lLeft, lPadTop + lTop))
                 lX += lCellWidth
+                val lTouchRight = if (lKeyIdx == keyboard.rows[lRowIdx].lastIndex) lTotalWidth
+                    else lPadLeft + (lX - lGap / 2f).roundToInt()
+                val lTouch = measurables[lNext++].measure(Constraints.fixed(
+                    max(0, lTouchRight - lTouchLeft), max(0, lTouchBottom - lTouchTop)))
+                lPlaced.add(lTouch to IntOffset(lTouchLeft, lTouchTop))
+                lTouchLeft = lTouchRight
             }
         }
-        layout(lPadLeft + lAvailable + lPadRight, lPadTop + lHeight + lPadBottom) {
+        layout(lTotalWidth, lTotalHeight) {
             for ((lPlaceable, lPosition) in lPlaced) {
                 lPlaceable.place(lPosition)
             }
@@ -468,20 +486,30 @@ private class KeyCellState {
     var labelPx = 0f
 }
 
+/**
+ * What a key is touched by: invisible, and larger than the key drawn, so that no tap between two
+ * keys is lost. The space between the keys (keySpacing) is only seen.
+ */
 @Composable
-private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, text: KeyText, measurer: TextMeasurer,
-                    icons: Map<String, VectorPainter>, vibrate: (Feel) -> Unit) {
-    val lCell = remember(key) { KeyCellState() }
+private fun KeyTouchArea(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, cell: KeyCellState,
+                         vibrate: (Feel) -> Unit) {
+    Box(Modifier
+        .semantics { key.displayLabel()?.let { contentDescription = it } }
+        .keyGestures(state, key, cell, drawnAsFunction(keyboard, key), vibrate))
+}
+
+/** A key as drawn; [KeyTouchArea] receives the finger. */
+@Composable
+private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, cell: KeyCellState, text: KeyText,
+                    measurer: TextMeasurer, icons: Map<String, VectorPainter>) {
     val lStyle = LocalFuncboardLook.current
     val lAsFunction = drawnAsFunction(keyboard, key)
 
     Box(Modifier
         .onPlaced {
-            lCell.coordinates = it
-            lCell.position = it.positionInParent()
+            cell.coordinates = it
+            cell.position = it.positionInParent()
         }
-        .semantics { key.displayLabel()?.let { contentDescription = it } }
-        .keyGestures(state, key, lCell, lAsFunction, vibrate)
         .drawWithCache {
             val lLook = lookOf(state, keyboard, key, lStyle)
             val lKeyboardPx = if (text.px > 0f) text.px else FIRST_KEY_TEXT_SP.sp.toPx()
@@ -491,7 +519,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
             val lGlyph = key.isSpecial && isSingleGlyph(key.displayLabel())
             val lBasePx = if (lAsFunction && !lGlyph) lKeyboardPx * TEXT_LABEL_SCALE else lKeyboardPx
 
-            lCell.labelPx = lBasePx
+            cell.labelPx = lBasePx
             var lLabel: TextLayoutResult? = null
             // A tall glyph (Kannada, a stacked accent) only moves within its key.
             fun shiftOf(contentHeight: Float): Float = if (!lLook.lowered) 0f
@@ -500,7 +528,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
             var lMarkShift = 0f
             if (lLook.text.isNotEmpty()) {
                 val lPx = fitLabel(lLook.text, lBasePx, lGlyph, size)
-                lCell.labelPx = lPx
+                cell.labelPx = lPx
                 lLabel = measure(measurer, lLook.text, TextStyle(fontSize = lPx.toSp(),
                     fontWeight = if (lGlyph) FontWeight.Bold else FontWeight.Normal,
                     fontFamily = lStyle.fontFamily,
@@ -513,7 +541,7 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
             }
             // Read here, so that the cache follows a key moved or a keyboard resized.
             val lOutline = if (lAsFunction) lStyle.functions.outline else lStyle.letters.outline
-            val lOutlineBrush = lOutline?.brush?.brushFor(Rect(lCell.position, size), text.keyboard)
+            val lOutlineBrush = lOutline?.brush?.brushFor(Rect(cell.position, size), text.keyboard)
             val lOutlinePx = lOutline?.width?.toPx() ?: 0f
             val lGlowPx = lOutline?.glow?.toPx() ?: 0f
             // The hints move in by the outline's width: on it, they would be cut.
@@ -521,10 +549,10 @@ private fun KeyCell(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, t
 
             onDrawBehind {
                 val lAlpha = if (lLook.dimmed) DIMMED_ALPHA else 1f
-                val lForeground = if (lCell.flash) lStyle.functions.longPressedContent
-                else if (lCell.pressed) lLook.pressedForeground else lLook.foreground
-                drawKey(if (lCell.flash) lStyle.functions.longPressed
-                    else if (lCell.pressed) lLook.pressedBackground else lLook.background,
+                val lForeground = if (cell.flash) lStyle.functions.longPressedContent
+                else if (cell.pressed) lLook.pressedForeground else lLook.foreground
+                drawKey(if (cell.flash) lStyle.functions.longPressed
+                    else if (cell.pressed) lLook.pressedBackground else lLook.background,
                     lCorner, lOutlineBrush, lOutlinePx, lGlowPx)
                 if (lLabel != null) {
                     // On whole pixels: the glyphs of two keys sit alike in their keys.

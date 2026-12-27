@@ -171,7 +171,7 @@ and `pressedContent`...).
 | | `glow` | a halo around the border; none by default |
 | | `keyOutline` | a line around each variant (a `KeyOutline`), its brush laid over the popup; none by default |
 | `contentPadding` | | the space between the keyboard's edges and its keys (none by default) |
-| `keySpacing` | | the space between two keys and between two rows, in the popup too (4 dp) |
+| `keySpacing` | | the space between two keys and between two rows, in the popup too (4 dp). Only seen: the keys are touched without a gap, a tap in a space goes to the key next to it |
 | `cornerRadius` | | the corners of every key, the popup's included (4 dp) |
 | `keyTextScale` | | the size of the keys' text, against the one that follows their height (1: as is); for a setting of your own |
 | `fontFamily` | | the font of the keys, their hints and the variants; the system's by default |
