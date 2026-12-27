@@ -44,7 +44,7 @@ object KeyLabels {
         "Ctrl" to mapOf("de" to "Strg"),
     )
 
-    /** True for a key shown blank: the space bar, recognised by its size alone. */
+    /** True for a key without a label: the space bar, recognised by its size (KeyboardSettings.keyPreview gives it a sign). */
     @JvmStatic
     fun isBlank(key: KeyDef): Boolean = key.special == "space" && key.icon == null
 

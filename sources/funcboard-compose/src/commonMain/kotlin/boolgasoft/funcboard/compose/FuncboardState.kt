@@ -45,7 +45,7 @@ class FuncboardState {
     internal var labelLanguage by mutableStateOf<String?>(null)
         private set
 
-    /** The user's settings: height, long press delay, vibration. */
+    /** The user's settings: height, long press delay, vibration, preview of the keys. */
     var settings by mutableStateOf(KeyboardSettings())
 
     /**
@@ -58,6 +58,9 @@ class FuncboardState {
         private set
 
     internal var variants by mutableStateOf<VariantsRequest?>(null)
+
+    /** The bubble shown (KeyboardSettings.keyPreview), or null. */
+    internal var preview by mutableStateOf<KeyPreview?>(null)
 
     /** The hints of the panel shown, without and with Shift; emptied when it changes. */
     private val mHints = HashMap<Boolean, Map<KeyDef, String>>()
@@ -89,6 +92,7 @@ class FuncboardState {
         this.keyboard = keyboard
         this.labelLanguage = labelLanguage
         mHints.clear()
+        preview = null
         variants = null
         revision++
     }

@@ -12,6 +12,11 @@ data class KeyboardSettings(
     val longPressDelayMs: Int = DEFAULT_LONG_PRESS_DELAY_MS,
     /** A short vibration when a key is touched; the host does the vibrating. */
     val vibration: Boolean = DEFAULT_VIBRATION,
+    /**
+     * A bubble above the keyboard shows each key once sent, or what a long press has just sent; the
+     * space bar gets a sign. It also shows the passwords typed: leave the choice to the user.
+     */
+    val keyPreview: Boolean = DEFAULT_KEY_PREVIEW,
 ) {
     companion object {
         const val MIN_HEIGHT_PERCENT = 20
@@ -25,5 +30,6 @@ data class KeyboardSettings(
         const val DEFAULT_LONG_PRESS_DELAY_MS = 300
 
         const val DEFAULT_VIBRATION = true
+        const val DEFAULT_KEY_PREVIEW = false
     }
 }

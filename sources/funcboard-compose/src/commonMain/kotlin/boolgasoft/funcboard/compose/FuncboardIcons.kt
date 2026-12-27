@@ -32,6 +32,7 @@ private fun icon(content: ImageVector.Builder.() -> Unit): ImageVector =
  *   right: arrow_forward, weight 300
  *   shift: shift, weight 300
  *   shift_lock: shift_lock, weight 300
+ *   space: space_bar, weight 300
  *   tab: keyboard_tab_rtl above keyboard_tab, weight 300: Tab as two opposite arrows
  *   up: arrow_upward, weight 300
  */
@@ -99,6 +100,11 @@ internal val FUNCBOARD_ICONS: Map<String, ImageVector> = mapOf(
     "shift_lock" to icon {
         group(translationY = 960f) {
             addPath(addPathNodes("M340-303.85v-140.77H236.88q-23.11 0-33.03-20.19-9.92-20.19 4.15-38.27L451.69-812q10.99-14.23 28.38-14.23T508.31-812L752-503.08q14.07 18.08 4.15 38.27-9.92 20.19-33.03 20.19H620v140.77q0 15.37-10.4 25.76-10.39 10.4-25.76 10.4H376.16q-15.37 0-25.76-10.4-10.4-10.39-10.4-25.76Zm60-23.84h160v-176.92h111L480-752.08 289-504.61h111v176.92Zm80-212.39ZM210-120q-12.75 0-21.37-8.63-8.63-8.63-8.63-21.39 0-12.75 8.63-21.37Q197.25-180 210-180h540q12.75 0 21.37 8.63 8.63 8.63 8.63 21.38 0 12.76-8.63 21.37Q762.75-120 750-120H210Z"), fill = WHITE)
+        }
+    },
+    "space" to icon {
+        group(translationY = 960f) {
+            addPath(addPathNodes("M252.31-380q-29.83 0-51.07-21.24Q180-422.48 180-452.31V-570q0-12.75 8.63-21.38 8.63-8.62 21.38-8.62 12.76 0 21.37 8.62Q240-582.75 240-570v117.69q0 5.39 3.46 8.85t8.85 3.46h455.38q5.39 0 8.85-3.46t3.46-8.85V-570q0-12.75 8.63-21.38 8.63-8.62 21.38-8.62 12.76 0 21.37 8.62Q780-582.75 780-570v117.69q0 29.83-21.24 51.07Q737.52-380 707.69-380H252.31Z"), fill = WHITE)
         }
     },
     "tab" to icon {

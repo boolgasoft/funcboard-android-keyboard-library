@@ -126,7 +126,9 @@ and layout choice included, is in
 
 Optional, through `FuncboardState`:
 
-- `settings`: height (a share of the screen), long press delay, vibration;
+- `settings`: height (a share of the screen), long press delay, vibration, and `keyPreview`, off by
+  default: a bubble above the keyboard shows each key once sent, or what a long press has just sent
+  (Esc from Tab, Alt alone). It shows the passwords typed too: let the user turn it off;
 - `setAvailableCharacters`: the keys your application cannot type are dimmed;
 - `setImeSwitch`: a long press on the space bar switches an input method;
 - `armedModifiers`, `consumeModifiers`: the modifiers armed for the next key, for something your
@@ -137,7 +139,8 @@ Optional, through `FuncboardState`:
 - `onVibrate`, a parameter of `Funcboard`: the keyboard says when and how long, you vibrate;
   `keyVibrationMs` lengthens a key's vibration, for phones that do not feel the short one.
 
-An application with classic views puts it in a `ComposeView`.
+An application with classic views puts it in a `ComposeView`. With `keyPreview`, give the view that
+holds it `android:clipChildren="false"`: the bubble is drawn above the keyboard.
 
 ### Look
 

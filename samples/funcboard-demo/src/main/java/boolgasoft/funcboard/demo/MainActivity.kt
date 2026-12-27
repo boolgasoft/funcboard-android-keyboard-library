@@ -118,6 +118,7 @@ private fun DemoScreen() {
     var lMac by remember { mutableStateOf(false) }
     var lImeSwitch by remember { mutableStateOf(false) }
     var lAurora by remember { mutableStateOf(false) }
+    var lPreview by remember { mutableStateOf(true) }
     // There is no input method behind this demo: the long press only changes the sign.
     var lImeNative by remember { mutableStateOf(false) }
 
@@ -173,6 +174,10 @@ private fun DemoScreen() {
         lKeyboard.show(lRead.letters, lRead.letters.language)
     }
 
+    LaunchedEffect(lPreview) {
+        lKeyboard.settings = lKeyboard.settings.copy(keyPreview = lPreview)
+    }
+
     // The sign says where the switch leads.
     LaunchedEffect(lImeSwitch, lImeNative) {
         lKeyboard.setImeSwitch(if (!lImeSwitch) null else if (lImeNative) "A" else "가")
@@ -187,6 +192,7 @@ private fun DemoScreen() {
         LayoutChoice(lCatalog, lLayoutId) { lLayoutId = it }
         Option("Mac keyboard", lMac) { lMac = it }
         Option("Input method switch", lImeSwitch) { lImeSwitch = it }
+        Option("Key preview", lPreview) { lPreview = it }
         Option("Aurora look", lAurora) { lAurora = it }
         if (lAurora) {
             Funcboard(lKeyboard, Modifier.fillMaxWidth().background(Aurora.night),
