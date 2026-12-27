@@ -230,9 +230,10 @@ converter must do this resolution, not leave it to run time.
 `shift`, `page`, `panel`, `symbols` and `letters` type nothing: they change what the
 keyboard shows. **One name and one label per destination**:
 
-- `panel` (`•••`): to the special panel; **long press**: the symbols panel;
-- `symbols` (`#+=`): to the symbols panel;
-- `letters` (`⌨`): to the letters, bottom left of both panels;
+- `panel` (`Fn`), on the letters: to the special panel; **long press**: the symbols panel;
+- `letters` (`⌨`), bottom left of both panels: to the letters; **long press**: the other panel;
+- `symbols`: to the symbols panel. No supplied file has this key: the long presses above lead
+  there;
 - `page` (`1/2`): the page toggle of the symbols panel. It **stays on** until the next
   press, and takes the width of Shift.
 
