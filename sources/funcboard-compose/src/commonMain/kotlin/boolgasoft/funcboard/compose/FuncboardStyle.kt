@@ -107,8 +107,9 @@ class LetterKeyStyle(
  * @property background the key at rest
  * @property pressed the key under the finger
  * @property hint the small sign in its top left corner (Esc on Tab, the panel of a long press)
- * @property armed a modifier armed for the next key only (Shift, Ctrl, Alt, Meta)
- * @property locked a modifier held until pressed again (Caps Lock), the second page of a panel
+ * @property armed a modifier armed for the next key only (Shift, Ctrl, Alt, Meta), the second
+ *                 page of a panel
+ * @property locked a modifier held until pressed again (Caps Lock)
  * @property longPressed a key whose long press did something (Ctrl sent alone, Esc from Tab,
  *                       another panel...), while the finger stays on it; the locked colour
  *                       when not given

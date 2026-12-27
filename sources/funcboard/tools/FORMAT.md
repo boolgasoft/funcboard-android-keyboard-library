@@ -130,8 +130,8 @@ A key carries **either** `c` (a character) **or** `key` (a special key). Never b
 | `key` | the name of a special key (see below) |
 | `more` | variants shown on a **long press** |
 | `hint` | small character shown as a hint: what the long press gives on the spot (the variants popup, or the key it types). **Top right** on a character key, **top left** on a special key (`Esc` on Tab), with the other long presses of special keys (`nav`, input method switch on the space bar). The engine shows as many different hints as possible on a panel, from the keys' `hint` or their variants: the key with no other choice keeps it (`@` on q, `~` on 2), and a hint is repeated only where nothing else is left. The popup starts with it (`KeyHints`), so the converter puts a hint missing from `more` there |
-| `nav` | sign shown **top left**: the long press **changes panel** — to the remaining panel (neither the current one nor the short press's). A text (`Ψ` to the symbols, `Fn` to the special panel) or the name of an icon (`res/drawable/ic_key_<name>.xml`) |
-| `icon` | icon drawn instead of the label (`res/drawable/ic_key_<name>.xml`). Optional: special keys get theirs from their name (`KeyLabels`); the label stays the description for the screen reader |
+| `nav` | sign shown **top left**: the long press **changes panel** — to the remaining panel (neither the current one nor the short press's). A text (`Ψ` to the symbols, `Fn` to the special panel) or the name of an icon (see `icon`) |
+| `icon` | icon drawn instead of the label, by its name in `FuncboardIcons.kt` (`funcboard-compose` module). Optional: special keys get theirs from their name (`KeyLabels`); the label stays the description for the screen reader |
 | `label` | label shown, if different from `c` |
 | `repeat` | `true` if holding the key repeats it |
 | `shift` | the key **with Shift**, when it is not a plain capital (see below) |
@@ -218,21 +218,17 @@ converter must do this resolution, not leave it to run time.
 
 ### Special keys
 
-| `key` | Protocol sentinel |
+| `key` | What the application receives |
 |---|---|
-| `shift`, `page`, `panel`, `symbols`, `letters` | — (state local to the keyboard) |
-| `backspace` | `BACKSPACE` (-1) |
-| `tab` | `TAB` (-2) |
-| `enter` | `ENTER` (-3) |
-| `left`, `right`, `up`, `down` | `LEFT` … `DOWN` (-4 to -7) |
-| `esc` | `ESC` (-8) |
-| `insert`, `delete` | `INSERT` (-9), `DELETE` (-10) |
-| `home`, `end`, `pageUp`, `pageDown` | -11 to -14 |
-| `f1` … `f12` | -20 to -31 |
-| `ctrl`, `alt`, `meta` | — (modifiers: the keyboard's `KeyModifiers` flags, which the host turns into its own) |
+| `backspace`, `tab`, `enter`, `space`, `esc`, `insert`, `delete` | `onSpecialKey`, with that name |
+| `left`, `right`, `up`, `down`, `home`, `end`, `pageUp`, `pageDown` | the same |
+| `f1` … `f12` | the same |
+| `ctrl`, `alt`, `meta` | the `KeyModifiers` flags of the next key; `onModifiersAlone` on a long press |
+| `panel`, `symbols`, `letters` | `onModeKey`: the application shows that panel |
+| `shift`, `page` | nothing: state local to the keyboard |
 
-`shift`, `page`, `panel`, `symbols` and `letters` never reach the server: they change
-what the keyboard shows. **One name and one label per destination**:
+`shift`, `page`, `panel`, `symbols` and `letters` type nothing: they change what the
+keyboard shows. **One name and one label per destination**:
 
 - `panel` (`•••`): to the special panel; **long press**: the symbols panel;
 - `symbols` (`#+=`): to the symbols panel;
@@ -242,7 +238,7 @@ what the keyboard shows. **One name and one label per destination**:
 
 `ctrl`, `alt` and `meta` are not keys either — they arm a flag that goes with the
 **next** key. **Long press** on one of them: it leaves **alone**, with those already
-armed (code 0 of `KeyboardCommand`) — Alt for the menu bar, `⊞` for the Start menu,
+armed (`onModifiersAlone`) — Alt for the menu bar, `⊞` for the Start menu,
 Super for the GNOME activities.
 
 ### The symbols panel

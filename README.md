@@ -79,7 +79,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts of your Android app
 dependencies {
-    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.3.0")
+    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.4.0")
 }
 ```
 
@@ -138,8 +138,8 @@ An application with classic views puts it in a `ComposeView`.
 
 ### Look
 
-`Funcboard` takes a style for each kind of key, one for the popup of variants, three
-dimensions and a font. Without them, `FuncboardDefaults`: light keys, violet when pressed or armed, orange
+`Funcboard` takes a style for each kind of key, one for the popup of variants, dimensions
+and a font. Without them, `FuncboardDefaults`: light keys, violet when pressed or armed, orange
 when locked or long pressed. To change some of them:
 
 ```kotlin
