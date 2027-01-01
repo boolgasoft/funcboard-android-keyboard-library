@@ -5,12 +5,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import boolgasoft.funcboard.KeyDef
 import boolgasoft.funcboard.KeyHints
 import boolgasoft.funcboard.KeyboardDef
 import boolgasoft.funcboard.KeyboardEngine
 import boolgasoft.funcboard.KeyboardSettings
 import boolgasoft.funcboard.OnKeyboardListener
+import boolgasoft.funcboard.VariantGrid
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -24,7 +26,28 @@ internal class VariantsRequest(
     val anchorHeight: Int,
     /** The size of the key's label: the variants are shown at that size. */
     val textPx: Float,
-)
+    /** The left edge of the keyboard in its window. */
+    val keyboardLeft: Int,
+    /** KeyboardSettings.slideToVariant, when the variants opened. */
+    val slides: Boolean,
+) {
+    /** Where the variants are; null until the popup is composed. */
+    var grid by mutableStateOf<VariantGrid?>(null)
+
+    /**
+     * Where the finger is, in the keyboard, when it chooses the variant: on the middle of the key
+     * until it slides; null when the variants are to be tapped.
+     */
+    var finger by mutableStateOf(if (slides) Offset(anchorX + anchorWidth / 2f, anchorY + anchorHeight / 2f) else null)
+
+    /** The variant the finger points at, or VariantGrid.NONE. */
+    val pointed: Int
+        get() {
+            val lFinger = finger ?: return VariantGrid.NONE
+            // released before the popup is seen: the first one, which it would have lit
+            return grid?.at(lFinger.x, lFinger.y) ?: 0
+        }
+}
 
 /**
  * What the keyboard shows and what its host tells it; [Funcboard] draws it. Only [show] is
@@ -45,7 +68,7 @@ class FuncboardState {
     internal var labelLanguage by mutableStateOf<String?>(null)
         private set
 
-    /** The user's settings: height, long press delay, vibration, preview of the keys. */
+    /** The user's settings: height, long press delay, vibration, preview of the keys, slide to a variant. */
     var settings by mutableStateOf(KeyboardSettings())
 
     /**

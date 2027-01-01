@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
@@ -23,7 +22,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import boolgasoft.funcboard.KeyDef
 import boolgasoft.funcboard.KeyLabels
@@ -51,10 +49,6 @@ private val WIDE_KEY = 48.dp
 /** Taller than a key: there is room above the keyboard. */
 private const val PREVIEW_HEIGHT_SCALE = 1.2f
 
-/** The line from a bubble to its key: thin and faint, the keys it crosses stay readable. */
-private val LINE_WIDTH = 2.dp
-private const val LINE_ALPHA = 0.6f
-
 /** The popup's border may be wide: around each key pressed, a thin line is enough. */
 private val MAX_PREVIEW_BORDER = 1.5.dp
 
@@ -73,16 +67,12 @@ internal class PreviewPart(val text: String?, val icon: String?, val circled: St
  *
  * @property sentByLongPress what a long press has sent, in the long press colour
  * @property word words (Esc, F5) or a combination (Ctrl + c), smaller than a character alone
- * @property key the bounds of the key or of the variant, in pixels of the keyboard
- * @property tied whether a line ties it to its key: not to a variant, whose popup has closed
  */
 internal class KeyPreview(
     val parts: List<PreviewPart>,
     val sentByLongPress: Boolean,
     val word: Boolean,
     val dimmed: Boolean,
-    val key: Rect,
-    val tied: Boolean = true,
 )
 
 /** The modifiers [flags] of a combination, in the order they are read. */
@@ -93,7 +83,7 @@ internal fun modifierParts(state: FuncboardState, keyboard: KeyboardDef, flags: 
     PreviewPart(null, "shift").takeIf { flags and KeyModifiers.SHIFT != 0 })
 
 /** The bubble of a key about to be sent, as the key is now (Shift...); null when it has none. */
-internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, cell: KeyCellState,
+internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef,
                        look: FuncboardLook): KeyPreview? {
     if (!state.settings.keyPreview || key.special in SILENT_KEYS) {
         return null
@@ -106,7 +96,7 @@ internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef
         else -> return null
     }
     val lModifiers = modifierParts(state, keyboard, state.engine.combinationWith(key))
-    return KeyPreview(lModifiers + lPart, false, key.isSpecial || lModifiers.isNotEmpty(), lLook.dimmed, boundsOf(cell))
+    return KeyPreview(lModifiers + lPart, false, key.isSpecial || lModifiers.isNotEmpty(), lLook.dimmed)
 }
 
 /**
@@ -114,7 +104,7 @@ internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef
  * asked before the long press: it releases the modifiers, and the host changes the sign of the
  * input method.
  */
-internal fun longPressPreviewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, cell: KeyCellState): KeyPreview? {
+internal fun longPressPreviewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef): KeyPreview? {
     if (!state.settings.keyPreview || !key.isSpecial) {
         return null
     }
@@ -133,13 +123,7 @@ internal fun longPressPreviewOf(state: FuncboardState, keyboard: KeyboardDef, ke
                 PreviewPart(KeyLabels.translate(key.more[0].displayLabel(), state.labelLanguage), null)
         else -> return null
     }
-    return KeyPreview(lParts, true, lName != "space", false, boundsOf(cell))
-}
-
-/** The key drawn, in the keyboard. */
-private fun boundsOf(cell: KeyCellState): Rect {
-    val lSize = cell.coordinates?.size ?: IntSize.Zero
-    return Rect(cell.position, Size(lSize.width.toFloat(), lSize.height.toFloat()))
+    return KeyPreview(lParts, true, lName != "space", false)
 }
 
 /** Command or Windows, as on the keyboard shown. */
@@ -155,8 +139,8 @@ private fun metaIcon(keyboard: KeyboardDef): String {
 }
 
 /**
- * The bubble, above the keyboard, over its key's column: the host must not clip the keyboard. No
- * size of its own, so that it takes no touch and moves nothing.
+ * The bubble, above the middle of the keyboard whatever the key, for the eyes to know where to
+ * look: the host must not clip the keyboard. No size of its own, so that it takes no touch and moves nothing.
  */
 @Composable
 internal fun KeyPreviewBubble(state: FuncboardState, text: KeyText, measurer: TextMeasurer) {
@@ -178,12 +162,11 @@ private class PlacedPart(val width: Float, val layout: TextLayoutResult?, val ic
 
 private fun DrawScope.drawPreview(preview: KeyPreview, look: FuncboardLook, text: KeyText,
                                   measurer: TextMeasurer, icons: Map<String, VectorPainter>) {
-    val lKey = preview.key
     val lGap = look.keySpacing.toPx()
     val lCorner = look.cornerRadius.toPx()
     var lIconPx = text.px * PREVIEW_TEXT_SCALE
     val lWidth = if (text.letterWidth < WIDE_KEY.toPx()) text.letterWidth * PREVIEW_WIDTH_SCALE else text.letterWidth
-    val lHeight = lKey.height * PREVIEW_HEIGHT_SCALE
+    val lHeight = text.keyHeight * PREVIEW_HEIGHT_SCALE
 
     val lRoom = Size(lWidth * 0.9f, lHeight * 0.95f)
     fun placeText(part: String, circled: String?, word: Boolean): PlacedPart {
@@ -217,7 +200,7 @@ private fun DrawScope.drawPreview(preview: KeyPreview, look: FuncboardLook, text
     }
 
     val lHeadWidth = max(lWidth, lContent + lGap * 2f)
-    val lLeft = max(0f, min(lKey.center.x - lHeadWidth / 2f, text.keyboard.width - lHeadWidth))
+    val lLeft = (text.keyboard.width - lHeadWidth) / 2f
     val lBottom = -lGap
     val lHead = Rect(lLeft, lBottom - lHeight, lLeft + lHeadWidth, lBottom)
 
@@ -226,10 +209,6 @@ private fun DrawScope.drawPreview(preview: KeyPreview, look: FuncboardLook, text
     val lColor = if (preview.sentByLongPress) look.functions.longPressedContent else look.popup.keyContent
     val lBorder = look.popup.border
     val lBorderPx = if (lBorder == null) 0f else min(lBorder.width.toPx(), MAX_PREVIEW_BORDER.toPx())
-    if (preview.tied) {
-        val lLine = if (preview.sentByLongPress) SolidColor(lFill) else lBorder?.brush ?: SolidColor(look.popup.pressed)
-        drawLine(lLine, Offset(lKey.center.x, lBottom), Offset(lKey.center.x, lKey.top), LINE_WIDTH.toPx(), alpha = LINE_ALPHA)
-    }
     for (lStep in SHADOW_STEPS downTo 1) {
         drawPath(lShape, Color.Black, alpha = SHADOW_ALPHA,
             style = Stroke(lBorderPx + SHADOW_WIDTH.toPx() * 2f * lStep / SHADOW_STEPS))

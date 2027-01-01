@@ -17,6 +17,12 @@ data class KeyboardSettings(
      * space bar gets a sign. It also shows the passwords typed: leave the choice to the user.
      */
     val keyPreview: Boolean = DEFAULT_KEY_PREVIEW,
+    /**
+     * A long press opens the variants with the key's hint lit, right above the finger: the release
+     * sends it. To send another one, the finger slides to it without leaving the screen; under the
+     * key, nothing is sent. Off: the popup of variants stays once the finger is lifted, to be tapped.
+     */
+    val slideToVariant: Boolean = DEFAULT_SLIDE_TO_VARIANT,
 ) {
     companion object {
         const val MIN_HEIGHT_PERCENT = 20
@@ -31,5 +37,6 @@ data class KeyboardSettings(
 
         const val DEFAULT_VIBRATION = true
         const val DEFAULT_KEY_PREVIEW = false
+        const val DEFAULT_SLIDE_TO_VARIANT = false
     }
 }

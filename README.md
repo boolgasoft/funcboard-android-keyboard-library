@@ -128,7 +128,10 @@ Optional, through `FuncboardState`:
 
 - `settings`: height (a share of the screen), long press delay, vibration, and `keyPreview`, off by
   default: a bubble above the keyboard shows each key once sent, with its modifiers (Alt + F4), or
-  what a long press has just sent (Esc from Tab, Alt alone). It shows the passwords typed too: let the user turn it off;
+  what a long press has just sent (Esc from Tab, Alt alone). It shows the passwords typed too: let
+  the user turn it off. `slideToVariant`, off by default too: a long press lights the key's hint
+  above the finger and the release sends it; slide to send another variant, or under the key to send
+  nothing. When off, the popup of variants stays open, to be tapped;
 - `setAvailableCharacters`: the keys your application cannot type are dimmed;
 - `setImeSwitch`: a long press on the space bar switches an input method;
 - `armedModifiers`, `consumeModifiers`: the modifiers armed for the next key, for something your

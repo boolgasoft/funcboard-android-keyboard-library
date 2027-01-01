@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +84,7 @@ import boolgasoft.funcboard.KeyLabels
 import boolgasoft.funcboard.KeyWidths
 import boolgasoft.funcboard.KeyboardDef
 import boolgasoft.funcboard.KeyboardEngine
+import boolgasoft.funcboard.VariantGrid
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -149,6 +151,18 @@ private val POPUP_SHADOW = 6.dp
 
 /** At most 8 columns of variants, as the upstream layouts. */
 private const val MAX_VARIANT_COLUMNS = 8
+
+/**
+ * How far a finger held on a key moves before it slides to a variant. Not the system's touch slop:
+ * half a key on some phones.
+ */
+private val SLIDE_START = 8.dp
+
+/**
+ * A finger that slides to a variant may go this far under the key, as a share of its height,
+ * before it points at nothing.
+ */
+private const val UNDER_KEY_MARGIN = 0.25f
 
 /** A key's halo: lines ever wider and fainter around its outline. */
 private const val GLOW_STEPS = 4
@@ -296,6 +310,7 @@ private fun KeyGrid(state: FuncboardState, keyboard: KeyboardDef, padding: Paddi
         val lUnit = (lAvailable + lGap) / lWidths.gridWidth()
         val lRowPitch = if (lRowCount == 0) 0f else (lHeight + lGap) / lRowCount
         lKeyText.letterWidth = max(0f, lUnit - lGap)
+        lKeyText.keyHeight = max(0f, lRowPitch - lGap)
         if (lRowCount > 0) {
             // the system's font size counts too, as it did on the sp of a fixed size
             lKeyText.px = max(MIN_KEY_TEXT_SP.sp.toPx(), (lRowPitch - lGap) * KEY_TEXT_HEIGHT_RATIO * fontScale) * textScale
@@ -485,6 +500,8 @@ internal class KeyText {
     var px by mutableFloatStateOf(0f)
     /** The width of a key one unit wide, a letter's: that of the previews. */
     var letterWidth by mutableFloatStateOf(0f)
+    /** The height of every key. */
+    var keyHeight by mutableFloatStateOf(0f)
     var keyboard by mutableStateOf(Size.Zero)
 }
 
@@ -496,6 +513,8 @@ internal class KeyCellState {
     var coordinates: LayoutCoordinates? = null
     /** Where the key is in the keyboard: what its part of a keyboard-wide brush depends on. */
     var position by mutableStateOf(Offset.Zero)
+    /** Where what is touched is in the keyboard: the origin of the finger's positions. */
+    var touchPosition = Offset.Zero
     var labelPx = 0f
 }
 
@@ -508,6 +527,7 @@ private fun KeyTouchArea(state: FuncboardState, keyboard: KeyboardDef, key: KeyD
                          vibrate: (Feel) -> Unit) {
     val lLook = rememberUpdatedState(LocalFuncboardLook.current)
     Box(Modifier
+        .onPlaced { cell.touchPosition = it.positionInParent() }
         .semantics { key.displayLabel()?.let { contentDescription = it } }
         .keyGestures(state, keyboard, key, cell, drawnAsFunction(keyboard, key), lLook, vibrate))
 }
@@ -671,7 +691,8 @@ private fun androidx.compose.ui.unit.Density.hintsOf(look: KeyLook, key: KeyDef,
 /**
  * Three behaviours, which never overlap: a tap sends the key; a long press opens its variants
  * if it has some; holding repeats it if it is marked "repeat". A key cannot have both variants
- * and repeat: they are the same gesture.
+ * and repeat: they are the same gesture. With KeyboardSettings.slideToVariant, the finger that
+ * opened the variants may slide to one.
  *
  * @param flashes whether a long press that did something shows the long press colour
  *                (function keys)
@@ -690,6 +711,13 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
             // The bubble of what this gesture sent, and the least time it is shown.
             var lPreview: KeyPreview? = null
             var lPreviewShown: Job? = null
+            // The variants this gesture opened, when it may slide to one of them: where the finger
+            // was, and whether it has moved since (a finger held still trembles).
+            val lSlop = viewConfiguration.touchSlop
+            var lAt = lDown.position
+            var lSliding: VariantsRequest? = null
+            var lOpenedAt = lAt
+            var lSlid = false
             fun show(preview: KeyPreview?) {
                 if (preview != null) {
                     state.preview = preview
@@ -701,7 +729,7 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
             val lPending: Job
             if (key.repeat) {
                 // Sent at once, then again.
-                show(previewOf(state, keyboard, key, cell, look.value))
+                show(previewOf(state, keyboard, key, look.value))
                 state.press(key)
                 vibrate(Feel.KEY)
                 lPending = lScope.launch {
@@ -717,11 +745,16 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
                 // mute when held.
                 lPending = lScope.launch {
                     delay(state.settings.longPressDelayMs.toLong())
-                    val lSent = longPressPreviewOf(state, keyboard, key, cell)
+                    val lSent = longPressPreviewOf(state, keyboard, key)
                     lLongPressFired = longPress(state, key, cell)
                     if (lLongPressFired) {
                         show(lSent)
                         vibrate(Feel.LONG_PRESS)
+                        val lRequest = state.variants
+                        if (lRequest != null && lRequest.slides) {
+                            lSliding = lRequest
+                            lOpenedAt = lAt
+                        }
                         if (flashes) {
                             // Not in lPending: the release cancels it, the flash must last.
                             cell.flash = true
@@ -738,14 +771,23 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
             }
 
             // The finger leaving the key ends its pressed look, not the gesture.
-            val lSlop = viewConfiguration.touchSlop
+            var lCancelled = false
             while (true) {
                 val lChange = awaitPointerEvent().changes.firstOrNull { it.id == lDown.id } ?: break
+                // a gesture the system takes back ends as a release already consumed
+                lCancelled = !lChange.pressed && lChange.isConsumed
                 lChange.consume()
                 if (!lChange.pressed) {
                     break
                 }
-                val lAt = lChange.position
+                lAt = lChange.position
+                val lRequest = lSliding
+                if (lRequest != null) {
+                    lSlid = lSlid || (lAt - lOpenedAt).getDistance() > SLIDE_START.toPx()
+                    if (lSlid) {
+                        lRequest.finger = cell.touchPosition + lAt
+                    }
+                }
                 if (lAt.x < -lSlop || lAt.y < -lSlop || lAt.x > size.width + lSlop || lAt.y > size.height + lSlop) {
                     cell.pressed = false
                 }
@@ -757,12 +799,25 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
                 cell.flash = false
             }
             lPending.cancel()
+            val lRequest = lSliding
+            // unless the popup was closed meanwhile
+            if (lRequest != null && state.variants === lRequest) {
+                val lPointed = lRequest.pointed
+                if (lCancelled) {
+                    // the popup stays, to be tapped
+                    lRequest.finger = null
+                } else if (lPointed == VariantGrid.NONE) {
+                    state.variants = null
+                } else {
+                    sendVariant(state, lRequest, lPointed, lScope)
+                }
+            }
             if (key.repeat) {
                 // Already sent: only the end of the burst (the modifiers are released here).
                 state.engine.repeatEnd()
             } else if (!lLongPressFired) {
                 // before the key is sent: it releases Shift
-                show(previewOf(state, keyboard, key, cell, look.value))
+                show(previewOf(state, keyboard, key, look.value))
                 state.press(key)
                 vibrate(Feel.KEY)
             }
@@ -791,7 +846,8 @@ private fun longPress(state: FuncboardState, key: KeyDef, cell: KeyCellState): B
         state.preview = null
         val lHint = if (key.isSpecial) null else state.hints(state.engine.modifiers.isShifted)[key]
         state.variants = VariantsRequest(KeyHints.hintFirst(lResult.keys, lHint, lResult.variantsCase), lResult.variantsCase, lPosition.x.roundToInt(),
-            lPosition.y.roundToInt(), lSize.width, lSize.height, cell.labelPx)
+            lPosition.y.roundToInt(), lSize.width, lSize.height, cell.labelPx,
+            ((lCoordinates?.positionInWindow()?.x ?: 0f) - lPosition.x).roundToInt(), state.settings.slideToVariant)
         return true
     }
     return lResult != KeyboardEngine.LongPress.NotHandled
@@ -829,23 +885,29 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
     val lPopupSize = Size((lColumns * lKeyWidth + (lPad + lBorderPx) * 2).toFloat(),
         (lRowCount * lKeyHeight + (lPad + lBorderPx) * 2).toFloat())
 
-    // The popup in the keyboard, its shadow aside: its left edge is known once it is placed.
-    val lPopupLeft = remember(request) { mutableIntStateOf(request.anchorX) }
+    // The popup in the keyboard, its shadow aside.
     val lPopupTop = request.anchorY - lKeyHeight * lRowCount - (lPad + lBorderPx) * 2
 
-    val lPosition = remember(request) {
+    // Above the key, moved left to stay on the screen when the key is near its edge. When the
+    // finger slides, the first variant stays above it all the same, the others around.
+    val lKeyLeft = request.keyboardLeft + request.anchorX
+    val lPopupWidth = lPopupSize.width.toInt()
+    val lPopupLeft = (if (request.slides) VariantGrid.popupLeft(lKeyLeft, lPopupWidth, lKeyWidth, lColumns, lScreenWidth)
+        else min(lKeyLeft, max(0, lScreenWidth - lPopupWidth))) - request.keyboardLeft
+    val lGrid = remember(request, lPopupLeft, lPopupTop) {
+        val lLeft = lPopupLeft + lPad + lBorderPx
+        val lHome = if (request.slides) ((request.anchorX + request.anchorWidth / 2 - lLeft) / lKeyWidth).coerceIn(0, lColumns - 1) else 0
+        VariantGrid(lCount, lColumns, lLeft.toFloat(), (lPopupTop + lPad + lBorderPx).toFloat(),
+            lKeyWidth.toFloat(), lKeyHeight.toFloat(),
+            request.anchorY + request.anchorHeight * (1 + UNDER_KEY_MARGIN), lHome).also { request.grid = it }
+    }
+
+    val lPosition = remember(request, lPopupLeft, lPopupTop) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                                            layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                // Above the key, moved left to stay on the screen when the key is on its edge;
-                // the room of the shadow may leave it.
-                val lVisibleWidth = popupContentSize.width - lShadow * 2
-                var lX = anchorBounds.left + request.anchorX
-                if (lX + lVisibleWidth > lScreenWidth) {
-                    lX = max(0, lScreenWidth - lVisibleWidth)
-                }
-                lPopupLeft.intValue = lX - anchorBounds.left
-                return IntOffset(lX - lShadow, anchorBounds.top + lPopupTop - lShadow)
+                // the room of the shadow may leave the screen
+                return IntOffset(anchorBounds.left + lPopupLeft - lShadow, anchorBounds.top + lPopupTop - lShadow)
             }
         }
     }
@@ -878,10 +940,8 @@ private fun VariantsPopup(state: FuncboardState, request: VariantsRequest, measu
                                 val lKey = Rect(Offset((lPad + lBorderPx + (lIdx - lRow * lColumns) * lKeyWidth + lPad).toFloat(),
                                     (lPad + lBorderPx + (lRowCount - 1 - lRow) * lKeyHeight + lPad).toFloat()),
                                     Size((lKeyWidth - lPad * 2).toFloat(), (lKeyHeight - lPad * 2).toFloat()))
-                                VariantCell(state, request, request.keys[lIdx], measurer, lKeyWidth,
-                                    lKeyHeight, lPad, lKey, lPopupSize, scope, vibrate) {
-                                    lKey.translate(lPopupLeft.intValue.toFloat(), lPopupTop.toFloat())
-                                }
+                                VariantCell(state, request, lGrid.variantIn(lIdx), measurer, lKeyWidth,
+                                    lKeyHeight, lPad, lKey, lPopupSize, scope, vibrate)
                             }
                         }
                     }
@@ -918,57 +978,75 @@ private fun DrawScope.drawGlow(brush: Brush, corner: CornerRadius, linePx: Float
     }
 }
 
+/** What a variant shows. */
+private class VariantLook(state: FuncboardState, request: VariantsRequest, variant: KeyDef) {
+    private val mShown = request.variantsCase?.let { variant.toUpperCase(it) } ?: variant
+    /** With its dotted circle, if it has one. */
+    val label: String = mShown.displayLabel() ?: ""
+    val text: String = (if (variant.isSpecial) KeyLabels.translate(label, state.labelLanguage)
+        else circled(label, state.dottedCircle)) ?: ""
+    val available: Boolean = state.engine.isAvailable(mShown, false)
+}
+
 /**
- * One variant: a key inset by [padPx] in its cell, which is touchable as a whole.
+ * Sends the variant [index], closes the popup and shows the variant's bubble.
  *
- * @param place where it is in the keyboard, for its bubble
+ * @param scope outlives the popup: the bubble stays a moment after it
  */
+private fun sendVariant(state: FuncboardState, request: VariantsRequest, index: Int, scope: CoroutineScope) {
+    val lVariant = request.keys[index]
+    // before the variant is sent: it releases the modifiers
+    val lShown = VariantLook(state, request, lVariant)
+    val lKeyboard = state.engine.getKeyboard()
+    val lModifiers = if (lKeyboard == null) emptyList()
+        else modifierParts(state, lKeyboard, state.engine.combinationWith(lVariant))
+    state.variants = null
+    state.engine.emit(lVariant)
+
+    if (!state.settings.keyPreview || lShown.text.isEmpty()) {
+        return
+    }
+    val lPreview = KeyPreview(lModifiers + PreviewPart(lShown.text, null,
+        if (lVariant.isSpecial || state.dottedCircle) null else lShown.label),
+        false, lVariant.isSpecial || lModifiers.isNotEmpty(), !lShown.available)
+    state.preview = lPreview
+    scope.launch {
+        delay(PREVIEW_MS)
+        if (state.preview === lPreview) {
+            state.preview = null
+        }
+    }
+}
+
+/** One variant: a key inset by [padPx] in its cell, which is touchable as a whole. */
 @Composable
-private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant: KeyDef, measurer: TextMeasurer,
+private fun VariantCell(state: FuncboardState, request: VariantsRequest, index: Int, measurer: TextMeasurer,
                         widthPx: Int, heightPx: Int, padPx: Int, keyRect: Rect, popupSize: Size,
-                        scope: CoroutineScope, vibrate: (Feel) -> Unit, place: () -> Rect) {
+                        scope: CoroutineScope, vibrate: (Feel) -> Unit) {
     val lDensity = LocalDensity.current
     val lBoard = LocalFuncboardLook.current
-    val lCase = request.variantsCase
-    val lLabel = (if (lCase != null) variant.toUpperCase(lCase).displayLabel() else variant.displayLabel()) ?: ""
-    val lText = (if (variant.isSpecial) KeyLabels.translate(lLabel, state.labelLanguage)
-        else circled(lLabel, state.dottedCircle)) ?: ""
-    val lAvailable = state.engine.isAvailable(if (lCase != null) variant.toUpperCase(lCase) else variant, false)
+    val lVariant = request.keys[index]
+    val lShown = VariantLook(state, request, lVariant)
+    val lText = lShown.text
 
     // One line: a word (Echap) wider than the key is shrunk instead of wrapping.
     val lStyle = with(lDensity) { TextStyle(fontSize = request.textPx.toSp(), fontFamily = lBoard.fontFamily) }
     val lTextWidth = remember(lText, lStyle) { measure(measurer, lText, lStyle).size.width }
     val lRoom = (widthPx - padPx * 2) * 0.9f
     val lPx = if (lTextWidth > lRoom) request.textPx * lRoom / lTextWidth else request.textPx
-    val lMarkShift = if (variant.isSpecial) 0f else markShift(lText, lLabel, lPx, lTextWidth * lPx / request.textPx)
+    val lMarkShift = if (lVariant.isSpecial) 0f else markShift(lText, lShown.label, lPx, lTextWidth * lPx / request.textPx)
 
     val lInteraction = remember { MutableInteractionSource() }
-    val lPressed by lInteraction.collectIsPressedAsState()
+    val lTouched by lInteraction.collectIsPressedAsState()
+    val lPressed = lTouched || request.pointed == index
 
     // Same feedback as the keys while pressed. Dimmed but still clickable, like the keys: the
     // label only, the key stays.
     Box(Modifier
         .size(with(lDensity) { widthPx.toDp() }, with(lDensity) { heightPx.toDp() })
         .clickable(lInteraction, indication = null) {
-            state.variants = null
             vibrate(Feel.KEY)
-            // before the variant is sent: it releases the modifiers
-            val lKeyboard = state.engine.getKeyboard()
-            val lModifiers = if (lKeyboard == null) emptyList()
-                else modifierParts(state, lKeyboard, state.engine.combinationWith(variant))
-            state.engine.emit(variant)
-            if (state.settings.keyPreview && lText.isNotEmpty()) {
-                val lPreview = KeyPreview(lModifiers + PreviewPart(lText, null,
-                    if (variant.isSpecial || state.dottedCircle) null else lLabel),
-                    false, variant.isSpecial || lModifiers.isNotEmpty(), !lAvailable, place(), tied = false)
-                state.preview = lPreview
-                scope.launch {
-                    delay(PREVIEW_MS)
-                    if (state.preview === lPreview) {
-                        state.preview = null
-                    }
-                }
-            }
+            sendVariant(state, request, index, scope)
         }
         .padding(with(lDensity) { padPx.toDp() })
         .drawWithCache {
@@ -982,7 +1060,7 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
             }
         },
         contentAlignment = Alignment.Center) {
-        BasicText(lText, modifier = Modifier.offset { IntOffset(lMarkShift.roundToInt(), 0) }.alpha(if (lAvailable) 1f else DIMMED_ALPHA), style = with(lDensity) {
+        BasicText(lText, modifier = Modifier.offset { IntOffset(lMarkShift.roundToInt(), 0) }.alpha(if (lShown.available) 1f else DIMMED_ALPHA), style = with(lDensity) {
             TextStyle(fontSize = lPx.toSp(), fontFamily = lBoard.fontFamily,
                 color = if (lPressed) lBoard.popup.pressedContent else lBoard.popup.keyContent)
         }, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
