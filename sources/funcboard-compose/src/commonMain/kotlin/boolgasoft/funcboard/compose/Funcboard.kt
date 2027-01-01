@@ -720,7 +720,7 @@ private fun Modifier.keyGestures(state: FuncboardState, keyboard: KeyboardDef, k
             var lSlid = false
             fun show(preview: KeyPreview?) {
                 if (preview != null) {
-                    state.preview = preview
+                    state.showPreview(preview, lScope)
                     lPreview = preview
                     lPreviewShown = lScope.launch { delay(PREVIEW_MS) }
                 }
@@ -1009,7 +1009,7 @@ private fun sendVariant(state: FuncboardState, request: VariantsRequest, index: 
     val lPreview = KeyPreview(lModifiers + PreviewPart(lShown.text, null,
         if (lVariant.isSpecial || state.dottedCircle) null else lShown.label),
         false, lVariant.isSpecial || lModifiers.isNotEmpty(), !lShown.available)
-    state.preview = lPreview
+    state.showPreview(lPreview, scope)
     scope.launch {
         delay(PREVIEW_MS)
         if (state.preview === lPreview) {

@@ -3,6 +3,9 @@ package boolgasoft.funcboard.compose
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,6 +32,9 @@ import boolgasoft.funcboard.KeyModifiers
 import boolgasoft.funcboard.KeyboardDef
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // The bubble above the keyboard, out of the fingers' way (KeyboardSettings.keyPreview): what
 // has just been sent, a key, a variant or a long press (Esc from Tab, Alt alone), with the modifiers
@@ -60,7 +66,7 @@ private val SHADOW_WIDTH = 3.dp
 private val SILENT_KEYS = setOf("shift", "ctrl", "alt", "meta", "page", "panel", "symbols", "letters")
 
 /** A text or an icon. [circled] is the text on its dotted circle, when it is shown without. */
-internal class PreviewPart(val text: String?, val icon: String?, val circled: String? = null)
+internal data class PreviewPart(val text: String?, val icon: String?, val circled: String? = null)
 
 /**
  * What a bubble shows.
@@ -73,7 +79,27 @@ internal class KeyPreview(
     val sentByLongPress: Boolean,
     val word: Boolean,
     val dimmed: Boolean,
-)
+) {
+    /** For a moment, when it takes the place of the same bubble (FuncboardState.showPreview). */
+    var hidden by mutableStateOf(false)
+
+    fun looksLike(other: KeyPreview): Boolean = parts == other.parts && sentByLongPress == other.sentByLongPress
+}
+
+/** The same key twice in a row: the bubble goes out this long, else the second one is not seen. */
+private const val BLINK_MS = 70L
+
+/** Shows [preview] in place of the bubble shown. [scope] ends its blink. */
+internal fun FuncboardState.showPreview(preview: KeyPreview, scope: CoroutineScope) {
+    if (this.preview?.looksLike(preview) == true) {
+        preview.hidden = true
+        scope.launch {
+            delay(BLINK_MS)
+            preview.hidden = false
+        }
+    }
+    this.preview = preview
+}
 
 /** The modifiers [flags] of a combination, in the order they are read. */
 internal fun modifierParts(state: FuncboardState, keyboard: KeyboardDef, flags: Int): List<PreviewPart> = listOfNotNull(
@@ -153,7 +179,7 @@ internal fun KeyPreviewBubble(state: FuncboardState, text: KeyText, measurer: Te
         onDispose { state.preview = null }
     }
     Spacer(Modifier.drawBehind {
-        state.preview?.let { drawPreview(it, lLook, text, measurer, lIcons) }
+        state.preview?.takeUnless { it.hidden }?.let { drawPreview(it, lLook, text, measurer, lIcons) }
     })
 }
 
