@@ -7,6 +7,8 @@ import kotlin.math.floor
  * ([KeyboardSettings.slideToVariant]). In pixels of the keyboard; the first row is the lowest,
  * the closest to the key.
  *
+ * For the `funcboard-compose` module, not for applications: it may change without notice.
+ *
  * @property count the number of variants
  * @property columns the variants of a full row; not more than [count]
  * @property left the left edge of the first column

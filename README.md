@@ -30,7 +30,8 @@ included; keep the license and the notices.
 - **103 layouts** and 79 symbols panels, from the layouts of Android's AOSP keyboard;
 - **modifiers** as on a physical keyboard: Ctrl + C, Shift + arrows, Caps Lock, a modifier sent
   alone;
-- **long press** for variants, **repeat** on held keys, **capitals** in the language of the
+- **long press** for variants, then slide to one and release (optional); a **bubble** that shows
+  each key sent, Alt + F4 included (optional); **repeat** on held keys, **capitals** in the language of the
   layout, not of the phone;
 - **dimmed keys** when your application says what it can type (optional);
 - **your look**: colours of keys, states and popup; outlines whose colour can run across the
@@ -82,7 +83,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts of your Android app
 dependencies {
-    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.4.0")
+    implementation("com.github.boolgasoft.funcboard-android-keyboard-library:funcboard-compose:0.5.0")
 }
 ```
 
