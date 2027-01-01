@@ -127,8 +127,8 @@ and layout choice included, is in
 Optional, through `FuncboardState`:
 
 - `settings`: height (a share of the screen), long press delay, vibration, and `keyPreview`, off by
-  default: a bubble above the keyboard shows each key once sent, or what a long press has just sent
-  (Esc from Tab, Alt alone). It shows the passwords typed too: let the user turn it off;
+  default: a bubble above the keyboard shows each key once sent, with its modifiers (Alt + F4), or
+  what a long press has just sent (Esc from Tab, Alt alone). It shows the passwords typed too: let the user turn it off;
 - `setAvailableCharacters`: the keys your application cannot type are dimmed;
 - `setImeSwitch`: a long press on the space bar switches an input method;
 - `armedModifiers`, `consumeModifiers`: the modifiers armed for the next key, for something your

@@ -97,6 +97,36 @@ class KeyboardEngineTest {
     }
 
     @Test
+    fun theCombinationShownToTheUser() {
+        val lEngine = engine()
+        assertEquals(0, lEngine.combinationWith(special("f4")))
+        lEngine.press(special("alt"), 1_000_000)
+        assertEquals(KeyModifiers.ALT, lEngine.combinationWith(special("f4")))
+        assertEquals(KeyModifiers.ALT, lEngine.combinationWith(char("c")))
+        // several characters leave without modifiers
+        assertEquals(0, lEngine.combinationWith(char("क्ष")))
+        // asked as often as needed: nothing is released
+        lEngine.press(special("f4"), 1_001_000)
+        assertEquals(listOf("special f4 ${KeyModifiers.ALT}"), mRecorder.calls)
+        assertEquals(0, lEngine.combinationWith(special("f4")))
+    }
+
+    @Test
+    fun shiftInTheCombination() {
+        val lEngine = engine()
+        lEngine.press(special("shift"), 1_000_000)
+        assertEquals(KeyModifiers.SHIFT, lEngine.combinationWith(special("tab")))
+        // on a character, the capital says it
+        assertEquals(0, lEngine.combinationWith(char("t")))
+        lEngine.press(special("ctrl"), 1_001_000)
+        assertEquals(KeyModifiers.CTRL, lEngine.combinationWith(char("t")))
+        assertEquals(KeyModifiers.CTRL or KeyModifiers.SHIFT, lEngine.combinationWith(special("tab")))
+        // Caps Lock: nothing on special keys
+        lEngine.modifiers.lockShift()
+        assertEquals(KeyModifiers.CTRL, lEngine.combinationWith(special("tab")))
+    }
+
+    @Test
     fun theHostUsesTheArmedModifiers() {
         val lEngine = engine()
         assertEquals(0, lEngine.armedModifiers())

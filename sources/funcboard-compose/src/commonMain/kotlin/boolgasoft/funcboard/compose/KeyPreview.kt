@@ -27,15 +27,16 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import boolgasoft.funcboard.KeyDef
 import boolgasoft.funcboard.KeyLabels
+import boolgasoft.funcboard.KeyModifiers
 import boolgasoft.funcboard.KeyboardDef
 import kotlin.math.max
 import kotlin.math.min
 
 // The bubble above the keyboard, out of the fingers' way (KeyboardSettings.keyPreview): what
-// has just been sent, a key, a variant or a long press (Esc from Tab, Alt alone). It opens when the
-// key is sent, so at the release: a key held for its variants shows nothing. One at a time, each
-// taking the place of the last. Drawn by the keyboard itself, not in a window of its own as the
-// popup of variants: one opens at each key.
+// has just been sent, a key, a variant or a long press (Esc from Tab, Alt alone), with the modifiers
+// that were armed (Alt + F4). It opens when the key is sent, so at the release: a key held for its
+// variants shows nothing. One at a time, each taking the place of the last. Drawn by the keyboard
+// itself, not in a window of its own as the popup of variants: one opens at each key.
 
 /** A bubble is shown at least this long, and as long as the finger stays (repeat, long press). */
 internal const val PREVIEW_MS = 300L
@@ -71,7 +72,7 @@ internal class PreviewPart(val text: String?, val icon: String?, val circled: St
  * What a bubble shows.
  *
  * @property sentByLongPress what a long press has sent, in the long press colour
- * @property word a word (Esc, F5), smaller than a character
+ * @property word words (Esc, F5) or a combination (Ctrl + c), smaller than a character alone
  * @property key the bounds of the key or of the variant, in pixels of the keyboard
  * @property tied whether a line ties it to its key: not to a variant, whose popup has closed
  */
@@ -83,6 +84,13 @@ internal class KeyPreview(
     val key: Rect,
     val tied: Boolean = true,
 )
+
+/** The modifiers [flags] of a combination, in the order they are read. */
+internal fun modifierParts(state: FuncboardState, keyboard: KeyboardDef, flags: Int): List<PreviewPart> = listOfNotNull(
+    PreviewPart(KeyLabels.translate("Ctrl", state.labelLanguage), null).takeIf { flags and KeyModifiers.CTRL != 0 },
+    PreviewPart("Alt", null).takeIf { flags and KeyModifiers.ALT != 0 },
+    PreviewPart(null, metaIcon(keyboard)).takeIf { flags and KeyModifiers.META != 0 },
+    PreviewPart(null, "shift").takeIf { flags and KeyModifiers.SHIFT != 0 })
 
 /** The bubble of a key about to be sent, as the key is now (Shift...); null when it has none. */
 internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef, cell: KeyCellState,
@@ -97,7 +105,8 @@ internal fun previewOf(state: FuncboardState, keyboard: KeyboardDef, key: KeyDef
             if (key.isSpecial || lLook.dottedCircle) null else lLook.shown.displayLabel())
         else -> return null
     }
-    return KeyPreview(listOf(lPart), false, key.isSpecial, lLook.dimmed, boundsOf(cell))
+    val lModifiers = modifierParts(state, keyboard, state.engine.combinationWith(key))
+    return KeyPreview(lModifiers + lPart, false, key.isSpecial || lModifiers.isNotEmpty(), lLook.dimmed, boundsOf(cell))
 }
 
 /**
@@ -112,15 +121,16 @@ internal fun longPressPreviewOf(state: FuncboardState, keyboard: KeyboardDef, ke
     val lName = key.special
     val lParts = when {
         lName == "ctrl" || lName == "alt" || lName == "meta" -> {
-            val lArmed = state.engine.modifiers.snapshot()
-            listOfNotNull(
-                PreviewPart(KeyLabels.translate("Ctrl", state.labelLanguage), null).takeIf { lArmed.ctrl || lName == "ctrl" },
-                PreviewPart("Alt", null).takeIf { lArmed.alt || lName == "alt" },
-                PreviewPart(null, metaIcon(keyboard)).takeIf { lArmed.meta || lName == "meta" })
+            modifierParts(state, keyboard, state.engine.modifiers.snapshot().modifiers() or when (lName) {
+                "ctrl" -> KeyModifiers.CTRL
+                "alt" -> KeyModifiers.ALT
+                else -> KeyModifiers.META
+            })
         }
         lName == "space" && state.engine.hasImeSwitch() -> listOf(PreviewPart(state.imeSign, null))
         key.more.size == 1 && key.more[0].isSpecial ->
-            listOf(PreviewPart(KeyLabels.translate(key.more[0].displayLabel(), state.labelLanguage), null))
+            modifierParts(state, keyboard, state.engine.combinationWith(key.more[0])) +
+                PreviewPart(KeyLabels.translate(key.more[0].displayLabel(), state.labelLanguage), null)
         else -> return null
     }
     return KeyPreview(lParts, true, lName != "space", false, boundsOf(cell))
@@ -171,7 +181,7 @@ private fun DrawScope.drawPreview(preview: KeyPreview, look: FuncboardLook, text
     val lKey = preview.key
     val lGap = look.keySpacing.toPx()
     val lCorner = look.cornerRadius.toPx()
-    val lIconPx = text.px * PREVIEW_TEXT_SCALE
+    var lIconPx = text.px * PREVIEW_TEXT_SCALE
     val lWidth = if (text.letterWidth < WIDE_KEY.toPx()) text.letterWidth * PREVIEW_WIDTH_SCALE else text.letterWidth
     val lHeight = lKey.height * PREVIEW_HEIGHT_SCALE
 
@@ -184,16 +194,27 @@ private fun DrawScope.drawPreview(preview: KeyPreview, look: FuncboardLook, text
         val lAdvance = lLayout.multiParagraph.maxIntrinsicWidth
         return PlacedPart(lAdvance, lLayout, null, if (circled == null) 0f else markShift(part, circled, lPx, lAdvance))
     }
-    val lParts = ArrayList<PlacedPart>()
-    for (lPart in preview.parts) {
-        if (lParts.isNotEmpty()) {
-            lParts.add(placeText(" + ", null, true))
+    fun placeParts(): List<PlacedPart> {
+        val lPlaced = ArrayList<PlacedPart>()
+        for (lPart in preview.parts) {
+            if (lPlaced.isNotEmpty()) {
+                lPlaced.add(placeText(" + ", null, true))
+            }
+            val lIcon = lPart.icon?.let { icons[it] }
+            lPlaced.add(if (lIcon != null) PlacedPart(lIconPx, null, lIcon, 0f)
+                else placeText(lPart.text ?: "", lPart.circled, preview.word))
         }
-        val lIcon = lPart.icon?.let { icons[it] }
-        lParts.add(if (lIcon != null) PlacedPart(lIconPx, null, lIcon, 0f)
-            else placeText(lPart.text ?: "", lPart.circled, preview.word))
+        return lPlaced
     }
-    val lContent = lParts.fold(0f) { sum, part -> sum + part.width }
+    var lParts = placeParts()
+    var lContent = lParts.fold(0f) { sum, part -> sum + part.width }
+    // a long combination, tall keys and a narrow screen: smaller, rather than cut
+    val lMaxContent = text.keyboard.width - lGap * 2f
+    if (lContent > lMaxContent && lMaxContent > 0f) {
+        lIconPx *= lMaxContent / lContent
+        lParts = placeParts()
+        lContent = lParts.fold(0f) { sum, part -> sum + part.width }
+    }
 
     val lHeadWidth = max(lWidth, lContent + lGap * 2f)
     val lLeft = max(0f, min(lKey.center.x - lHeadWidth / 2f, text.keyboard.width - lHeadWidth))

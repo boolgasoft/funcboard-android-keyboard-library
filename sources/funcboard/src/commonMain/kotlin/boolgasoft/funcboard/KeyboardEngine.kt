@@ -225,6 +225,21 @@ class KeyboardEngine {
     }
 
     /**
+     * The modifiers [key] would leave with now, as [KeyModifiers] flags, to show them to the user
+     * (Alt + F4). Shift on a special key only: on a character, the capital says it (Ctrl + C, not
+     * Ctrl + c).
+     */
+    fun combinationWith(key: KeyDef): Int {
+        val lMods = modifiers.snapshot()
+        if (key.isSpecial) {
+            return lMods.specialKeyModifiers()
+        }
+        val lFinal = if (lMods.shift) key.withShift(shiftCase()) else key
+        // as in emit: several characters leave without modifiers
+        return if (lFinal.codePoints().size == 1) lMods.modifiers() else 0
+    }
+
+    /**
      * The panel that is neither the one shown nor the one the key's tap goes to:
      * "letters", "symbols" or "panel" (the special panel).
      */

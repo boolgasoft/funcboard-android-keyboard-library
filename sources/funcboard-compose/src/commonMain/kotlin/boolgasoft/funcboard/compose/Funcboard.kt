@@ -952,11 +952,15 @@ private fun VariantCell(state: FuncboardState, request: VariantsRequest, variant
         .clickable(lInteraction, indication = null) {
             state.variants = null
             vibrate(Feel.KEY)
+            // before the variant is sent: it releases the modifiers
+            val lKeyboard = state.engine.getKeyboard()
+            val lModifiers = if (lKeyboard == null) emptyList()
+                else modifierParts(state, lKeyboard, state.engine.combinationWith(variant))
             state.engine.emit(variant)
             if (state.settings.keyPreview && lText.isNotEmpty()) {
-                val lPreview = KeyPreview(listOf(PreviewPart(lText, null,
-                    if (variant.isSpecial || state.dottedCircle) null else lLabel)),
-                    false, variant.isSpecial, !lAvailable, place(), tied = false)
+                val lPreview = KeyPreview(lModifiers + PreviewPart(lText, null,
+                    if (variant.isSpecial || state.dottedCircle) null else lLabel),
+                    false, variant.isSpecial || lModifiers.isNotEmpty(), !lAvailable, place(), tied = false)
                 state.preview = lPreview
                 scope.launch {
                     delay(PREVIEW_MS)
