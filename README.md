@@ -18,6 +18,9 @@ keyboard, a glow, the corners, the spacing, the font (see [Look](#look)). Above,
 [DRISS](https://github.com/boolgasoft/driss-remote-control-keyboard-mouse), your Android phone
 as the keyboard and mouse of your computer.
 
+**Free and open source** (Apache 2.0): use it in any application, commercial or closed source
+included; keep the license and the notices.
+
 <p align="center">
   <img src="docs/images/keyboard-hindi.png" width="270" alt="The Hindi layout">
   <img src="docs/images/keyboard-russian-variants.png" width="270" alt="The Russian layout, with the variants of a long press">
